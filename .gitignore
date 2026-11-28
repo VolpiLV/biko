@@ -1,6 +1,9 @@
 # Chave do Firebase (conta de serviço): NUNCA subir para o GitHub
 serviceAccountKey.json
 *-firebase-adminsdk-*.json
+# Configuração do app Android no Firebase e as chaves que vão no APK
+google-services.json
+mobile/config.local.json
 
 node_modules/
 .env

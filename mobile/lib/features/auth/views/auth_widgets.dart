@@ -147,13 +147,13 @@ class OrDivider extends StatelessWidget {
   }
 }
 
-/// Botão "Google"/"Apple" (só visual nesta versão).
+/// Botão "Google" (entra de verdade) e "Apple" (ainda só avisa). null = desabilitado.
 class SocialButton extends StatelessWidget {
   const SocialButton({super.key, required this.label, required this.google, required this.onPressed});
 
   final String label;
   final bool google;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

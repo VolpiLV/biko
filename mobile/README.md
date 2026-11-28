@@ -56,6 +56,12 @@ flutter build apk --release --dart-define=API_URL=https://ENDERECO.onrender.com 
 
 O servidor também precisa da chave do Firebase (`serviceAccountKey.json`), que é a mesma usada pelo banco.
 
+**Entrar com Google** (pacote `google_sign_in`, sem Firebase): o app pergunta ao servidor (`GET /api/auth/google`) qual Client ID usar, abre a escolha de conta do Android e manda o token para `POST /api/auth/google`. Para ligar, em [console.cloud.google.com](https://console.cloud.google.com) > Credenciais crie dois "IDs do cliente OAuth": um **Aplicativo da Web** (o ID vai na variável `GOOGLE_CLIENT_ID` do servidor) e um **Android** (pacote `com.biko.biko_mobile` + SHA-1 da chave que assina o APK). O SHA-1 sai de:
+
+```bash
+keytool -J-Duser.language=en -list -v -keystore %USERPROFILE%\.android\debug.keystore -alias androiddebugkey -storepass android
+```
+
 No Chrome, o app roda em outra porta do `localhost`. O `server.js` libera essa origem por CORS (qualquer porta de `localhost`/`127.0.0.1`, e só fora de produção). Em produção, a lista de origens vem da variável `CORS_ORIGINS`, separada por vírgulas. O Chrome serve para testar rápido, mas a entrega final é o APK Android.
 
 Testes e análise:
@@ -92,7 +98,7 @@ O app segue as 15 telas do Figma (7 de usuário e 8 de prestador), igual ao site
 | Rota | Tela |
 |---|---|
 | `/` | Splash (restaura a sessão) |
-| `/login` | Login com e-mail **ou telefone**; modo cliente e "Área do Prestador". Google/Apple só visuais |
+| `/login` | Login com e-mail **ou telefone** ou **Google**; modo cliente e "Área do Prestador". Apple só visual |
 | `/login/cadastro` | Cadastro do cliente (com `PopScope` para não perder dados) |
 | `/login/cadastro-profissional` | Cadastro do prestador: **Verificação do Profissional** (CPF válido + maior de 18 + termos) e depois os dados de acesso |
 | `/login/recuperar-senha` | Esqueci a senha (em desenvolvimento o código aparece na tela) |

@@ -55,8 +55,12 @@ class _LoginScreenState extends State<LoginScreen> {
     await context.read<LoginViewModel>().submit(email: _emailController.text, password: _passwordController.text);
   }
 
-  void _social(String name) =>
-      showAppSnackBar(context, 'Entrar com $name ainda não está disponível nesta versão. Use e-mail ou telefone.');
+  void _apple() => showAppSnackBar(context, 'Entrar com Apple ainda não está disponível. Use o Google, e-mail ou telefone.');
+
+  Future<void> _google() {
+    FocusScope.of(context).unfocus();
+    return context.read<LoginViewModel>().google(provider: _provider);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,13 +105,13 @@ class _LoginScreenState extends State<LoginScreen> {
             BikoButton(label: p ? 'Entrar na Conta' : 'Entrar', trailingIcon: Icons.arrow_forward, loading: vm.loading, onPressed: _submit),
             const OrDivider('OU CONTINUE COM'),
             if (p) ...[
-              SocialButton(label: 'Entrar com Google', google: true, onPressed: () => _social('Google')),
+              SocialButton(label: 'Entrar com Google', google: true, onPressed: vm.loading ? null : _google),
               const SizedBox(height: 12),
-              SocialButton(label: 'Entrar com Apple', google: false, onPressed: () => _social('Apple')),
+              SocialButton(label: 'Entrar com Apple', google: false, onPressed: vm.loading ? null : _apple),
             ] else
               ButtonPair(
-                left: SocialButton(label: 'Google', google: true, onPressed: () => _social('Google')),
-                right: SocialButton(label: 'Apple', google: false, onPressed: () => _social('Apple')),
+                left: SocialButton(label: 'Google', google: true, onPressed: vm.loading ? null : _google),
+                right: SocialButton(label: 'Apple', google: false, onPressed: vm.loading ? null : _apple),
               ),
           ],
         ),

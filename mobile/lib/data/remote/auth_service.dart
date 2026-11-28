@@ -18,6 +18,17 @@ class ProfessionalCheck {
   Map<String, Object> toJson() => {'cpf': cpf.replaceAll(RegExp(r'\D'), ''), 'birth_date': birthDate, 'terms': terms};
 }
 
+/// Resposta de GET /api/auth/google.
+class GoogleConfig {
+  const GoogleConfig({required this.enabled, this.clientId});
+
+  final bool enabled;
+  final String? clientId;
+
+  factory GoogleConfig.fromJson(Map<String, dynamic> json) =>
+      GoogleConfig(enabled: json['ligado'] == true, clientId: readStringOrNull(json, 'client_id'));
+}
+
 /// Endpoints de autenticação da API do Biko (server.js).
 class AuthService {
   const AuthService(this._api);
@@ -50,6 +61,17 @@ class AuthService {
           if (phone != null && phone.isNotEmpty) 'phone': phone,
           ...?professional?.toJson(),
         },
+      );
+
+  /// O login com Google está ligado no servidor? E qual Client ID (tipo Web) usar.
+  Future<GoogleConfig> googleConfig() => _api.get('/api/auth/google', GoogleConfig.fromJson);
+
+  /// Entra (ou cria a conta de cliente) com o ID token do Google.
+  /// [provider]: veio da Área do Prestador (aí o servidor não cria conta nova sem o CPF).
+  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false}) => _api.post(
+        '/api/auth/google',
+        AuthResult.fromJson,
+        body: {'id_token': idToken, if (provider) 'role': UserRole.prestador.apiValue},
       );
 
   Future<UserModel> me() => _api.get(

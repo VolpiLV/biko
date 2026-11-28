@@ -150,15 +150,46 @@ NOTIFICACOES EM POP-UP NO CELULAR
     falso.
 
 -------------------------------------------------------------------------
+ENTRAR COM GOOGLE (app)
+-------------------------------------------------------------------------
+
+  Caminho mais simples escolhido: sem Firebase. O app usa o pacote
+  google_sign_in (janela de contas do proprio Android) e manda o
+  ID token para POST /api/auth/google. O servidor confere o token com
+  a biblioteca oficial google-auth-library (google-login.js).
+
+  Regras:
+  - E-mail que ja tem conta: entra nela e liga a conta Google a ela.
+  - E-mail novo: cria conta de CLIENTE (senha aleatoria; quem quiser
+    senha usa o 'Esqueceu?').
+  - Area do Prestador: so entra se ja existir conta; profissional novo
+    precisa do cadastro com CPF.
+  - Admin nao entra pelo Google (so com senha). Conta desativada nao
+    entra. Outro Google com o mesmo e-mail e recusado (409).
+  - O Client ID fica so no servidor (variavel GOOGLE_CLIENT_ID); o app
+    pergunta em GET /api/auth/google. Sem a variavel, o botao avisa
+    que o login com Google nao esta ativo.
+
+  Configuracao (uma vez, em console.cloud.google.com):
+    1. Tela de consentimento OAuth (Externo).
+    2. Credenciais > ID do cliente OAuth > Aplicativo da Web.
+       O 'ID do cliente' vai na variavel GOOGLE_CLIENT_ID (Render).
+    3. Credenciais > ID do cliente OAuth > Android: pacote
+       com.biko.biko_mobile + SHA-1 da chave que assina o APK
+       (hoje a chave de debug deste computador, em
+       %USERPROFILE%\.android\debug.keystore).
+
+  Testes: 7 no servidor (token falso, e-mail nao confirmado, admin,
+  prestador sem cadastro, conta desativada, site por cookie) e 7 no app.
+  No emulador: a janela 'Escolha uma conta' do Google abre; cancelar
+  volta ao login sem erro; servidor sem a variavel mostra o aviso.
+  O login completo com uma conta real depende do passo de configuracao.
+
+-------------------------------------------------------------------------
 FUNCIONALIDADES FUTURAS
 -------------------------------------------------------------------------
 
-  - Entrar com o Google (pedido pelo Leonardo, para depois). Caminho
-    previsto: Firebase Authentication com o provedor Google no app
-    (pacotes google_sign_in + firebase_auth) e uma rota nova na API
-    (POST /api/auth/google) que confere o token do Google com o
-    firebase-admin e cria/entra na conta pelo e-mail. Precisa do mesmo
-    projeto Firebase do push e da impressao SHA-1 da chave que assina o
-    APK cadastrada no console.
+  - Entrar com Google tambem no site (a rota da API ja aceita o site,
+    falta o botao do Google na pagina).
   - Icone proprio do app (hoje e o logo padrao do Flutter).
   - Pop-up para mensagens novas do chat (hoje so pedidos/pagamentos).

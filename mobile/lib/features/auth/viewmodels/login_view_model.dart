@@ -33,4 +33,21 @@ class LoginViewModel extends BaseViewModel {
       notify();
     }
   }
+
+  /// Botão Google. [provider]: está na Área do Prestador.
+  Future<void> google({bool provider = false}) async {
+    if (_loading) return;
+    _loading = true;
+    _errorMessage = null;
+    notify();
+    try {
+      final user = await _repository.loginWithGoogle(provider: provider);
+      if (user != null) _session.signIn(user); // null = fechou a escolha de conta: fica no login
+    } on AppException catch (e) {
+      _errorMessage = e.message;
+    } finally {
+      _loading = false;
+      notify();
+    }
+  }
 }

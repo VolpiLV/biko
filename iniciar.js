@@ -6,6 +6,10 @@
 const { spawn } = require('child_process');
 const path = require('path');
 
+// Senhas e chaves do seu computador ficam no arquivo .env (fora do Git; veja .env.example).
+// Variável já definida no sistema (ex.: no Render) vale mais que a do arquivo.
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch (e) { /* sem .env: segue com o padrão */ }
+
 const procs = [
   { nome: 'notificacoes', script: path.join(__dirname, 'notificacoes', 'server.js') },
   { nome: 'pagamentos', script: path.join(__dirname, 'pagamentos', 'server.js') },

@@ -4,6 +4,7 @@ import 'package:biko_mobile/data/models/auth_result.dart';
 import 'package:biko_mobile/data/models/user_model.dart';
 import 'package:biko_mobile/data/models/user_role.dart';
 import 'package:biko_mobile/data/remote/auth_service.dart';
+import 'package:biko_mobile/data/remote/google_auth.dart';
 
 const String validToken =
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -62,6 +63,10 @@ class FakeAuthService implements AuthService {
   AppException? logoutError;
   int logoutCalls = 0;
   String? lastLoginEmail;
+  GoogleConfig googleConfigResult = const GoogleConfig(enabled: true, clientId: 'web-123.apps.googleusercontent.com');
+  AppException? googleError;
+  String? lastGoogleToken;
+  bool? lastGoogleProvider;
   ProfessionalCheck? lastProfessional;
 
   @override
@@ -103,4 +108,34 @@ class FakeAuthService implements AuthService {
     final error = logoutError;
     if (error != null) throw error;
   }
+
+  @override
+  Future<GoogleConfig> googleConfig() async => googleConfigResult;
+
+  @override
+  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false}) async {
+    lastGoogleToken = idToken;
+    lastGoogleProvider = provider;
+    final error = googleError;
+    if (error != null) throw error;
+    return sampleAuthResult();
+  }
+}
+
+/// Escolha de conta Google de mentira: devolve [token] (null = a pessoa cancelou).
+class FakeGoogleAuth implements GoogleAuth {
+  String? token = 'google-id-token';
+  String? lastClientId;
+  int calls = 0;
+  int signOuts = 0;
+
+  @override
+  Future<String?> idToken({required String serverClientId}) async {
+    calls++;
+    lastClientId = serverClientId;
+    return token;
+  }
+
+  @override
+  Future<void> signOut() async => signOuts++;
 }

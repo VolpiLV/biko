@@ -7,6 +7,7 @@ const { T, pronto, newUser, hashPassword, verifyPassword, tx } = require('./db')
 const { modoFirestore } = require('./firebase');
 const { chamarServico, ServicoForaDoAr } = require('./servicos');
 const notificador = require('./notificador'); // ponte com o microsserviço de notificações (pasta notificacoes/)
+const google = require('./google-login'); // "Entrar com Google" (confere o ID token do Google)
 
 const COOKIE = 'biko_sid';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000; // sessão persistida por 7 dias
@@ -272,6 +273,43 @@ route('POST', '/api/auth/login', {}, async (ctx) => {
   if (!user.active) fail(403, 'Sua conta está desativada. Fale com o administrador.');
   attempts.delete(key);
   return [200, { user: publicUser(user), ...(await startSession(ctx, user.id)) }];
+});
+
+// ----- ENTRAR COM GOOGLE -----
+// O app/site pergunta se está ligado e qual Client ID usar (assim o APK não precisa ser gerado de novo).
+route('GET', '/api/auth/google', {}, () => [200, { ligado: google.ligado(), client_id: google.clientIdWeb() }]);
+
+// Recebe o ID token do Google. Conta já existente (mesmo e-mail ou mesma conta Google): entra.
+// E-mail novo: cria uma conta de cliente. Prestador precisa do cadastro com CPF antes.
+route('POST', '/api/auth/google', {}, async (ctx) => {
+  if (!google.ligado()) fail(503, 'O login com Google ainda não foi ativado neste servidor. Use e-mail e senha.');
+  const idToken = String(ctx.body.id_token || '');
+  if (idToken.length < 20 || idToken.length > 8192) fail(400, 'Login com Google inválido. Tente de novo.');
+  let g;
+  try { g = await google.verificar(idToken); } catch (e) { g = null; }
+  if (!g || !g.sub || !g.email) fail(401, 'Não foi possível confirmar sua conta Google. Tente de novo.');
+  if (!g.email_verified) fail(401, 'O e-mail desta conta Google não está confirmado.');
+  const mail = String(g.email).trim().toLowerCase();
+  const { user, criado } = await tx(async () => {
+    const u = (await T.users.first('google_sub', '==', g.sub)) || (await T.users.first('email', '==', mail));
+    if (u) {
+      // Admin entra só com senha (conta de gestão não fica presa a um Google pessoal).
+      if (u.role === 'admin') fail(403, 'A conta de administrador entra só com e-mail e senha.');
+      if (u.google_sub && u.google_sub !== g.sub) fail(409, 'Este e-mail já está ligado a outra conta Google.');
+      if (!u.active) fail(403, 'Sua conta está desativada. Fale com o administrador.');
+      if (!u.google_sub) await T.users.update(u.id, { google_sub: g.sub });
+      return { user: u, criado: false };
+    }
+    if (ctx.body.role === 'prestador') {
+      fail(404, 'Ainda não há conta de profissional com este Google. Toque em "Cadastre-se como Profissional" (precisa do CPF).');
+    }
+    let name = String(g.name || '').trim().slice(0, 80);
+    if (name.length < 3) name = mail.split('@')[0].slice(0, 80);
+    // Senha aleatória: quem quiser entrar também com senha usa o "Esqueceu?".
+    const id = await T.users.insert({ ...newUser(name, mail, null, newToken(), 'cliente'), google_sub: g.sub });
+    return { user: await T.users.get(id), criado: true };
+  });
+  return [criado ? 201 : 200, { user: publicUser(user), novo: criado, ...(await startSession(ctx, user.id)) }];
 });
 
 route('POST', '/api/auth/logout', { auth: true }, async (ctx) => {
@@ -1414,3 +1452,4 @@ if (require.main === module) {
 }
 module.exports = server;
 module.exports.notificador = notificador;
+module.exports.google = google;

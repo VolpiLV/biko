@@ -4,9 +4,9 @@
   "description": "Biko - marketplace de serviços (API + microsserviços, banco Firebase/Cloud Firestore)",
   "main": "server.js",
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning server.js",
-    "notificacoes": "node --disable-warning=ExperimentalWarning notificacoes/server.js",
-    "pagamentos": "node --disable-warning=ExperimentalWarning pagamentos/server.js",
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js",
+    "notificacoes": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning notificacoes/server.js",
+    "pagamentos": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning pagamentos/server.js",
     "tudo": "node iniciar.js",
     "test": "node --disable-warning=ExperimentalWarning test.js && node --disable-warning=ExperimentalWarning notificacoes/test.js && node --disable-warning=ExperimentalWarning pagamentos/test.js"
   },
@@ -14,6 +14,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "firebase-admin": "^13.10.0"
+    "firebase-admin": "^13.10.0",
+    "google-auth-library": "^10.9.1"
   }
 }

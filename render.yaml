@@ -13,7 +13,7 @@ services:
     runtime: node
     plan: free
     region: virginia # a mais perto do Brasil entre as do Render
-    branch: microservico-notificacoes
+    branch: App_mobile_funcional
     buildCommand: npm ci --omit=dev
     startCommand: npm run tudo
     healthCheckPath: /
@@ -34,3 +34,7 @@ services:
         generateValue: true
       - key: PAG_KEY
         generateValue: true
+      # Entrar com Google: o "ID do cliente" do tipo Aplicativo da Web (console.cloud.google.com).
+      # Fica em branco aqui; preencha no painel do Render. Vazio = botão do Google avisa que não está ativo.
+      - key: GOOGLE_CLIENT_ID
+        sync: false

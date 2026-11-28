@@ -1213,6 +1213,74 @@ async function t(name, fn) {
   pms.close();
   ms.close();
 
+  // ---------- ENTRAR COM GOOGLE ----------
+  const mobile = async (body) => {
+    const res = await fetch(base + '/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' }, body: JSON.stringify(body) });
+    return { status: res.status, data: await res.json() };
+  };
+  await t('Google: sem GOOGLE_CLIENT_ID fica desligado (GET diz e POST dá 503)', async () => {
+    const g = await anon('GET', '/api/auth/google');
+    assert.deepStrictEqual(g.data, { ligado: false, client_id: null });
+    assert.strictEqual((await mobile({ id_token: 'x'.repeat(40) })).status, 503);
+  });
+  // Tokens de mentira no lugar da conferência com o Google
+  const contasGoogle = {
+    'tok-nova-pessoa-000000000': { sub: 'g-1', email: 'Nova.Pessoa@gmail.com', email_verified: true, name: 'Nova Pessoa' },
+    'tok-maria-cliente-0000000': { sub: 'g-2', email: 'cliente@biko.com', email_verified: true, name: 'Maria' },
+    'tok-outra-maria-000000000': { sub: 'g-3', email: 'cliente@biko.com', email_verified: true, name: 'Impostora' },
+    'tok-admin-000000000000000': { sub: 'g-4', email: 'admin@biko.com', email_verified: true, name: 'Admin' },
+    'tok-nao-confirmado-000000': { sub: 'g-5', email: 'semconfirmar@gmail.com', email_verified: false, name: 'Sem' },
+    'tok-prest-novo-0000000000': { sub: 'g-6', email: 'prest.novo@gmail.com', email_verified: true, name: 'Prest Novo' },
+  };
+  server.google.usarVerificador(async (tk) => { const c = contasGoogle[tk]; if (!c) throw new Error('assinatura inválida'); return c; });
+  await t('Google: e-mail novo cria conta de cliente e já entra (token no app)', async () => {
+    const r = await mobile({ id_token: 'tok-nova-pessoa-000000000' });
+    assert.strictEqual(r.status, 201, r.data.error);
+    assert.strictEqual(r.data.novo, true);
+    assert.strictEqual(r.data.user.role, 'cliente');
+    assert.strictEqual(r.data.user.email, 'nova.pessoa@gmail.com');
+    assert.strictEqual(r.data.user.name, 'Nova Pessoa');
+    assert.ok(r.data.token && !('google_sub' in r.data.user) && !('password_hash' in r.data.user));
+    const me = await fetch(base + '/api/auth/me', { headers: { Authorization: 'Bearer ' + r.data.token, 'X-Client': 'mobile' } });
+    assert.strictEqual(me.status, 200);
+    const again = await mobile({ id_token: 'tok-nova-pessoa-000000000' });
+    assert.strictEqual(again.status, 200);
+    assert.strictEqual(again.data.novo, false);
+    assert.strictEqual(again.data.user.id, r.data.user.id, 'não cria conta duplicada');
+  });
+  await t('Google: conta existente com o mesmo e-mail entra nela (e fica ligada a esse Google)', async () => {
+    const r = await mobile({ id_token: 'tok-maria-cliente-0000000' });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.user.email, 'cliente@biko.com');
+    assert.strictEqual(r.data.user.name, 'Maria Cliente', 'não troca o nome da conta');
+    assert.strictEqual((await mobile({ id_token: 'tok-outra-maria-000000000' })).status, 409, 'outro Google com o mesmo e-mail não entra');
+  });
+  await t('Google: no site entra por cookie (sem token no corpo)', async () => {
+    const c = client();
+    const r = await c('POST', '/api/auth/google', { id_token: 'tok-maria-cliente-0000000' });
+    assert.strictEqual(r.status, 200);
+    assert.ok(!r.data.token);
+    assert.strictEqual((await c('GET', '/api/auth/me')).data.user.email, 'cliente@biko.com');
+  });
+  await t('Google: recusa token falso, e-mail não confirmado e conta de admin', async () => {
+    assert.strictEqual((await mobile({ id_token: 'tok-falsificado-000000000' })).status, 401);
+    assert.strictEqual((await mobile({ id_token: 'tok-nao-confirmado-000000' })).status, 401);
+    assert.strictEqual((await mobile({ id_token: 'tok-admin-000000000000000' })).status, 403);
+    assert.strictEqual((await mobile({})).status, 400);
+  });
+  await t('Google: Área do Prestador não cria conta sem o cadastro com CPF', async () => {
+    const r = await mobile({ id_token: 'tok-prest-novo-0000000000', role: 'prestador' });
+    assert.strictEqual(r.status, 404);
+    assert.match(r.data.error, /Cadastre-se como Profissional/);
+    assert.strictEqual((await mobile({ id_token: 'tok-maria-cliente-0000000', role: 'prestador' })).status, 200, 'quem já tem conta entra');
+  });
+  await t('Google: conta desativada não entra', async () => {
+    const id = (await mobile({ id_token: 'tok-nova-pessoa-000000000' })).data.user.id;
+    await admin('PATCH', `/api/users/${id}`, { active: false });
+    assert.strictEqual((await mobile({ id_token: 'tok-nova-pessoa-000000000' })).status, 403);
+  });
+  server.google.usarVerificador(null);
+
   // ---------- FORÇA BRUTA ----------
   await t('bloqueia após 5 tentativas erradas (429)', async () => {
     let last;
