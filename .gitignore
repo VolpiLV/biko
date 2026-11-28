@@ -9,3 +9,5 @@ node_modules/
 .env
 *.env
 demo-navegador/saida/
+# Temporários do Gradle/Kotlin
+*.salive
