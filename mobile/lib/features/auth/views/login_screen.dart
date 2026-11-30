@@ -183,13 +183,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     Center(
                       child: LinkText('← Sou cliente', color: c.muted, onTap: vm.loading ? null : () => setState(() => _provider = false)),
                     ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Contas de teste: cliente@biko.com / Cliente@123 · prestador@biko.com / Prestador@123\n'
-                    'joana@biko.com / Joana@123 · admin@biko.com / Admin@123',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.muted, fontSize: 12, height: 1.7),
-                  ),
                 ],
               ),
             ),

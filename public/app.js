@@ -188,7 +188,6 @@ const stars = (r, n) => (r ? `<span class="star">${ic('star')}</span><b>${fmtRat
 // =====================================================================
 // LOGIN / CADASTRO (telas "Usua 1" e "Prest 1/2" do Figma)
 // =====================================================================
-const DEMO_ACCOUNTS = `<div class="demo-accounts">Contas de teste: cliente@biko.com / Cliente@123 · prestador@biko.com / Prestador@123<br>joana@biko.com / Joana@123 · admin@biko.com / Admin@123</div>`;
 const socialSoon = (name) => toast(`Entrar com ${name} ainda não está disponível nesta versão. Use e-mail ou telefone.`);
 
 function viewLogin() {
@@ -215,7 +214,7 @@ function viewLogin() {
       <div class="center" style="margin-bottom:22px"><span class="area-badge">💼 ÁREA DO PRESTADOR</span></div>
       <div class="auth-card">${form}</div>
       <div class="auth-foot">Ainda não oferece seus serviços?<br><button class="link" id="goReg" style="font-size:14px">Cadastre-se como Profissional</button>
-        <div style="margin-top:12px"><button class="link" id="switchMode" style="color:var(--muted)">← Sou cliente</button></div>${DEMO_ACCOUNTS}</div>
+        <div style="margin-top:12px"><button class="link" id="switchMode" style="color:var(--muted)">← Sou cliente</button></div></div>
     </div></div>`
     : `<div class="screen white"><div class="auth">
       <div class="logo-wrap">${LOGO}</div>
@@ -223,7 +222,7 @@ function viewLogin() {
       <div class="tagline">O serviço que você precisa, no preço<br>e tempo que você pode.</div>
       ${form}
       <div class="center" style="margin-top:18px"><button class="link" id="switchMode">💼 Sou profissional · Área do Prestador</button></div>
-      <div class="auth-foot" style="margin-top:22px">Não tem uma conta? <button class="link" id="goReg" style="font-size:14px">Cadastre-se</button>${DEMO_ACCOUNTS}</div>
+      <div class="auth-foot" style="margin-top:22px">Não tem uma conta? <button class="link" id="goReg" style="font-size:14px">Cadastre-se</button></div>
     </div></div>`;
   const f = document.getElementById('f');
   document.getElementById('goReg').onclick = () => { state.view = prest ? 'registerPro' : 'register'; render(); };
