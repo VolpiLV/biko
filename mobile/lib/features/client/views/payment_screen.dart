@@ -103,7 +103,7 @@ class _PaymentView extends StatelessWidget {
               children: [
                 const CardTitle('Resumo do Pedido'),
                 KeyValue('${o.serviceTitle} (${o.provider.name})', Fmt.brl(o.price)),
-                KeyValue('Taxa de Proteção Biko', Fmt.brl(o.protectionFee)),
+                KeyValue('Taxa de Proteção Biko', Fmt.brl(o.protectionFee), onInfo: () => showProtectionFeeInfo(context)),
                 KeyValue('Total', Fmt.brl(o.total), total: true),
               ],
             ),

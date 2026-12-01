@@ -351,28 +351,51 @@ class EmptyText extends StatelessWidget {
 
 /// Linha "rótulo ........ valor" (`.kv`).
 class KeyValue extends StatelessWidget {
-  const KeyValue(this.label, this.value, {super.key, this.total = false, this.valueWidget});
+  const KeyValue(this.label, this.value, {super.key, this.total = false, this.valueWidget, this.onInfo});
 
   final String label;
   final String value;
   final bool total;
   final Widget? valueWidget;
 
+  /// Se informado, mostra um ícone de info ao lado do rótulo que chama esta função ao ser tocado.
+  final VoidCallback? onInfo;
+
   @override
   Widget build(BuildContext context) {
     final c = context.bikoColors;
+    final labelText = Text(
+      label,
+      style: total
+          ? TextStyle(color: c.ink, fontWeight: FontWeight.w700, fontSize: 16)
+          : TextStyle(color: c.text.withValues(alpha: 0.8), fontSize: 14),
+    );
     final row = Padding(
       padding: EdgeInsets.symmetric(vertical: total ? 0 : 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: total
-                  ? TextStyle(color: c.ink, fontWeight: FontWeight.w700, fontSize: 16)
-                  : TextStyle(color: c.text.withValues(alpha: 0.8), fontSize: 14),
-            ),
+            child: onInfo == null
+                ? labelText
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Flexible(child: labelText),
+                      Semantics(
+                        button: true,
+                        label: 'Mais informações sobre $label',
+                        child: InkResponse(
+                          onTap: onInfo,
+                          radius: 18,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 6, right: 4),
+                            child: Icon(Icons.info_outline_rounded, size: 18, color: c.blue),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
           const SizedBox(width: 14),
           valueWidget ??
@@ -879,3 +902,20 @@ class BikoLogoMark extends StatelessWidget {
         ),
       );
 }
+
+/// Explicação da Taxa de Proteção Biko — só aparece quando o usuário toca no ícone de info.
+Future<void> showProtectionFeeInfo(BuildContext context) => showBikoSheet<void>(
+      context,
+      (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetTitle('Taxa de Proteção Biko'),
+          Text(
+            'Essa taxa é apenas uma segurança de ambos os lados: caso alguém cancele o serviço, o valor retorna a você.',
+            style: TextStyle(color: sheet.bikoColors.muted, height: 1.55),
+          ),
+          const SizedBox(height: 18),
+          BikoButton(label: 'Entendi', style: BikoButtonStyle.light, onPressed: () => Navigator.pop(sheet)),
+        ],
+      ),
+    );

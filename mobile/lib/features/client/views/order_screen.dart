@@ -144,7 +144,7 @@ class OrderDetailBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               KeyValue('Serviço', Fmt.brl(o.price)),
-              KeyValue('Taxa de Proteção Biko', Fmt.brl(o.protectionFee)),
+              KeyValue('Taxa de Proteção Biko', Fmt.brl(o.protectionFee), onInfo: () => showProtectionFeeInfo(context)),
               if (pay != null && pay.status != PaymentStatus.recusado)
                 KeyValue(
                   'Pagamento',
