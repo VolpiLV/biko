@@ -110,7 +110,8 @@ class BookingViewModel extends FormViewModel {
   }
 
   /// Envia o pedido. Retorna o pedido criado ou null (erros ficam nos campos).
-  Future<OrderModel?> book({required String address, required String notes}) async {
+  /// Com [proposal], o pedido já vai com uma proposta de valor ("Negociar valor").
+  Future<OrderModel?> book({required String address, required String notes, PriceProposal? proposal}) async {
     final day = _date, time = _time;
     if (day == null || time == null) return null;
     final order = await submit(
@@ -120,6 +121,7 @@ class BookingViewModel extends FormViewModel {
         time: time,
         address: address,
         notes: notes,
+        proposal: proposal,
       ),
     );
     // 409 = alguém ocupou o horário: atualiza a lista para o usuário escolher outro.

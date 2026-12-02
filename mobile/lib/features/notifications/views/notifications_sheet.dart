@@ -38,6 +38,9 @@ IconData notificationIcon(String action) => switch (action) {
   'remarcado' => Icons.event_repeat,
   'pago' => Icons.payments_outlined,
   'estornado' => Icons.undo,
+  'proposta' => Icons.handshake_outlined,
+  'proposta_aceita' => Icons.handshake,
+  'proposta_recusada' => Icons.money_off,
   _ => Icons.notifications_outlined,
 };
 

@@ -704,6 +704,45 @@ const DELAY_STEPS = [15, 30, 45, 60];
 const MAX_DELAY_MIN = 240;                      // no máximo 4 h de atraso somado no pedido
 const CASCADE_REASON = 'Imprevisto no atendimento anterior';
 
+// Negociação de valor: o cliente propõe pagar menos (ex.: "trocar só 5 telhas" num conserto
+// de telhado), o prestador aceita, faz uma contraproposta ou recusa — e assim por diante, um
+// de cada vez. Quem aceita fecha o valor e o pedido já fica confirmado; recusar encerra o pedido.
+// Enquanto a negociação está aberta, o pagamento fica bloqueado (o valor ainda não está fechado).
+const NEGO_MIN_CENTS = 1000;                    // proposta mínima: R$ 10,00
+const NEGO_MAX_OFFERS = 6;                      // no máximo 6 propostas no total (3 idas e voltas)
+const NEGO_OPEN = ['aguardando_prestador', 'aguardando_cliente'];
+const negoOpen = (o) => NEGO_OPEN.includes(o.nego_status);
+const listPrice = (o) => o.list_price_cents ?? o.price_cents;
+// "300", "300,50", "R$ 1.250,00", 300.5 -> centavos (ou null se não for um valor)
+function parseMoney(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) : null;
+  let s = String(v ?? '').replace(/[R$\s]/g, '');
+  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(s)) return null;
+  // Com vírgula: padrão brasileiro. Sem vírgula, "4.500" é milhar (4500) e "300.5" é decimal.
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return Math.round(Number(s) * 100);
+}
+// A vez é de quem? cliente/prestador do pedido (admin só olha).
+const negoTurn = (o, user) => (o.nego_status === 'aguardando_prestador' && o.provider_id === user.id) || (o.nego_status === 'aguardando_cliente' && o.client_id === user.id);
+// Cliente pode abrir uma negociação: pedido pendente, sem negociação e sem pagamento em andamento.
+const canStartNego = (o, user) => o.client_id === user.id && o.status === 'pendente' && !o.nego_status && (!o.payment_status || ['recusado', 'expirado'].includes(o.payment_status));
+function validateProposal(b, o, isFirst) {
+  const errors = {};
+  const cents = parseMoney(b.valor);
+  const list = listPrice(o);
+  if (cents === null) errors.valor = 'Informe o valor (ex.: 300 ou 300,50).';
+  else if (cents < NEGO_MIN_CENTS) errors.valor = `A proposta mínima é ${brl(NEGO_MIN_CENTS / 100)}.`;
+  else if (isFirst && cents >= list) errors.valor = `Proponha um valor menor que ${brl(list / 100)} (preço do anúncio).`;
+  else if (!isFirst && o.nego_by === 'cliente' && (cents <= o.nego_offer_cents || cents > list)) errors.valor = `A contraproposta deve ficar entre ${brl(o.nego_offer_cents / 100)} e ${brl(list / 100)}.`;
+  else if (!isFirst && o.nego_by === 'prestador' && cents >= o.nego_offer_cents) errors.valor = `A contraproposta deve ser menor que ${brl(o.nego_offer_cents / 100)}.`;
+  const desc = typeof b.descricao === 'string' ? b.descricao.trim() : '';
+  if (isFirst && desc.length < 5) errors.descricao = 'Conte o que você precisa (ex.: trocar só 5 telhas).';
+  if (desc.length > 300) errors.descricao = 'Máximo de 300 caracteres.';
+  if (Object.keys(errors).length) fail(400, Object.values(errors)[0], errors);
+  return { cents, desc };
+}
+
 // ação -> { novo status, quem pode, estados de origem permitidos, se exige motivo }
 // atrasar/iniciar/estender não mudam o status (continua "confirmado"), só registram no histórico.
 const ACTIONS = {
@@ -744,6 +783,7 @@ function availableActions(o, user, t = now()) {
   for (const [name, a] of Object.entries(ACTIONS)) {
     if (!a.from.includes(o.status)) continue;
     if (a.who === 'prestador' && !isProvider) continue;
+    if (name === 'confirmar' && negoOpen(o)) continue; // com proposta aberta: aceitar/contrapropor/recusar a proposta
     if (name === 'atrasar' && (o.started_ts || o.delay_min >= MAX_DELAY_MIN || t >= o.end_ts)) continue;
     if (name === 'iniciar' && o.started_ts) continue;
     if (name === 'estender' && (!o.started_ts || o.extended_min >= MAX_EXTEND_MIN)) continue;
@@ -778,8 +818,16 @@ function orderView(o, user) {
     actions: availableActions(o, user),
     // pagamento (simulado, microsserviço pagamentos/)
     payment: o.payment_status ? { status: o.payment_status, code: o.payment_code } : null,
-    can_pay: o.client_id === user.id && PAYABLE.includes(o.status) && !['pago', 'estorno_pendente', 'estornado'].includes(o.payment_status),
+    can_pay: o.client_id === user.id && PAYABLE.includes(o.status) && !negoOpen(o) && !['pago', 'estorno_pendente', 'estornado'].includes(o.payment_status),
     protection_fee: PROTECAO_CENTS / 100, total: (o.price_cents + PROTECAO_CENTS) / 100,
+    // negociação de valor
+    list_price: listPrice(o) / 100,
+    can_negotiate: canStartNego(o, user),
+    negotiation: o.nego_status ? {
+      status: o.nego_status, offer: o.nego_offer_cents / 100, by: o.nego_by, description: o.nego_note || null,
+      your_turn: negoOpen(o) && o.status === 'pendente' && negoTurn(o, user),
+      can_counter: (o.nego_offers || 0) < NEGO_MAX_OFFERS,
+    } : null,
   };
 }
 
@@ -866,6 +914,8 @@ route('POST', '/api/orders', { auth: true, roles: ['cliente'] }, async (ctx) => 
     }
   }
   if (Object.keys(errors).length) fail(400, 'Dados inválidos.', errors);
+  // "Negociar valor" já no agendamento (opcional)
+  const proposal = b.proposta ? validateProposal(b.proposta, { price_cents: s.price_cents }, true) : null;
 
   const startTs = start.getTime(), endTs = startTs + s.duration_min * 60000;
   // Conflito de horário: nem o prestador nem o cliente podem ter dois pedidos ativos sobrepostos.
@@ -880,8 +930,11 @@ route('POST', '/api/orders', { auth: true, roles: ['cliente'] }, async (ctx) => 
       start_ts: startTs, end_ts: endTs, address, notes, status: 'pendente', status_reason: null, completed_ts: null,
       started_ts: null, planned_end_ts: null, extended_min: 0, delay_min: 0, delay_reason: null,
       payment_status: null, payment_id: null, payment_code: null, created_at: t, updated_at: t,
+      list_price_cents: s.price_cents,
+      ...(proposal ? { nego_status: 'aguardando_prestador', nego_offer_cents: proposal.cents, nego_by: 'cliente', nego_note: proposal.desc, nego_offers: 1 } : {}),
     });
     await addEvent(newId, 'pendente', ctx.user.id, 'Pedido criado');
+    if (proposal) await addEvent(newId, 'proposta', ctx.user.id, `Proposta de ${brl(proposal.cents / 100)} (anúncio: ${brl(s.price_cents / 100)}) — ${proposal.desc}`);
     return newId;
   });
   return [201, { order: orderView(await orderRow(id), ctx.user) }];
@@ -1010,6 +1063,60 @@ route('POST', '/api/orders/:id/status', { auth: true }, async (ctx) => {
   return [200, { order: orderView(await orderRow(id), ctx.user) }];
 });
 
+// ----- NEGOCIAÇÃO DE VALOR -----
+// acao: propor (cliente abre num pedido pendente) | contrapropor | aceitar | recusar (quem está na vez)
+route('POST', '/api/orders/:id/negociacao', { auth: true, roles: ['cliente', 'prestador'] }, async (ctx) => {
+  const acao = String(ctx.body.acao || '');
+  if (!['propor', 'contrapropor', 'aceitar', 'recusar'].includes(acao)) fail(400, 'Ação de negociação inválida.');
+  const id = await tx(async () => {
+    const o = await loadOrderFor(ctx.user, Number(ctx.params.id));
+    const isClient = o.client_id === ctx.user.id;
+    const side = isClient ? 'cliente' : 'prestador';
+    const t = now();
+
+    if (acao === 'propor') {
+      if (!isClient) fail(403, 'Só o cliente pode propor um valor.');
+      if (o.status !== 'pendente') fail(409, 'Só dá para negociar enquanto o pedido está pendente.');
+      if (o.nego_status) fail(409, 'Este pedido já teve uma negociação.');
+      if (!canStartNego(o, ctx.user)) fail(409, 'Este pedido já tem um pagamento em andamento. Não dá mais para negociar.');
+      const { cents, desc } = validateProposal(ctx.body, o, true);
+      await T.orders.update(o.id, { list_price_cents: listPrice(o), nego_status: 'aguardando_prestador', nego_offer_cents: cents, nego_by: 'cliente', nego_note: desc, nego_offers: 1, updated_at: t });
+      await addEvent(o.id, 'proposta', ctx.user.id, `Proposta de ${brl(cents / 100)} (anúncio: ${brl(listPrice(o) / 100)}) — ${desc}`);
+      return o.id;
+    }
+
+    if (!negoOpen(o) || o.status !== 'pendente') fail(409, 'Não há proposta aberta neste pedido.');
+    if (!negoTurn(o, ctx.user)) fail(409, 'Agora é a vez da outra pessoa responder a proposta.');
+
+    if (acao === 'contrapropor') {
+      if ((o.nego_offers || 0) >= NEGO_MAX_OFFERS) fail(409, 'Limite de contrapropostas atingido. Aceite ou recuse a última proposta.');
+      const { cents, desc } = validateProposal(ctx.body, o, false);
+      await T.orders.update(o.id, {
+        nego_status: isClient ? 'aguardando_prestador' : 'aguardando_cliente', nego_offer_cents: cents, nego_by: side,
+        nego_offers: (o.nego_offers || 0) + 1, updated_at: t,
+      });
+      await addEvent(o.id, 'proposta', ctx.user.id, `Contraproposta de ${brl(cents / 100)}${desc ? ` — ${desc}` : ''}`);
+      return o.id;
+    }
+
+    if (acao === 'aceitar') {
+      // Valor fechado: o pedido passa a valer a proposta e já fica confirmado (os dois concordaram).
+      await T.orders.update(o.id, { price_cents: o.nego_offer_cents, nego_status: 'aceita', status: 'confirmado', updated_at: t });
+      await addEvent(o.id, 'proposta_aceita', ctx.user.id, `Valor combinado: ${brl(o.nego_offer_cents / 100)}. Pedido confirmado.`);
+      return o.id;
+    }
+
+    // recusar: encerra o pedido (prestador -> recusado, cliente -> cancelado)
+    const motivo = typeof ctx.body.motivo === 'string' ? ctx.body.motivo.trim().slice(0, 200) : '';
+    const reason = `Proposta de ${brl(o.nego_offer_cents / 100)} recusada${motivo ? `: ${motivo}` : ''}`;
+    const to = isClient ? 'cancelado' : 'recusado';
+    await T.orders.update(o.id, { nego_status: 'recusada', status: to, status_reason: reason, updated_at: t });
+    await addEvent(o.id, 'proposta_recusada', ctx.user.id, reason);
+    return o.id;
+  });
+  return [200, { order: orderView(await orderRow(id), ctx.user) }];
+});
+
 // =====================================================================
 // NOTIFICAÇÕES (quem guarda e monta as notificações é o MICROSSERVIÇO da pasta notificacoes/;
 // aqui a API só confere quem está logado e repassa o pedido com o id dessa pessoa)
@@ -1111,6 +1218,7 @@ route('POST', '/api/orders/:id/pagamento', { auth: true, roles: ['cliente'] }, a
   const o = await loadOrderFor(ctx.user, Number(ctx.params.id));
   if (o.client_id !== ctx.user.id) fail(403, 'Só o cliente do pedido pode pagar.');
   if (!PAYABLE.includes(o.status)) fail(409, 'Só dá para pagar depois que o prestador confirmar o pedido.');
+  if (negoOpen(o)) fail(409, 'O valor ainda está em negociação. Você paga depois que a proposta for aceita.');
   if (['pago', 'estorno_pendente', 'estornado'].includes(o.payment_status)) fail(409, 'Este pedido já foi pago.');
   const { metodo, cartao } = ctx.body;
   if (!['pix', 'cartao'].includes(metodo)) fail(400, 'Escolha Pix ou cartão.', { metodo: 'Escolha a forma de pagamento.' });

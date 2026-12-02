@@ -198,6 +198,7 @@ class OrderStatusTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (order.inProgress) return const Tag('Em andamento');
+    if (order.status == OrderStatus.pendente && order.negotiating) return const Tag('Negociando valor', tone: TagTone.orange);
     return switch (order.status) {
       OrderStatus.pendente => Tag(clientView ? 'Aguardando o profissional' : 'Pendente', tone: TagTone.orange),
       OrderStatus.confirmado => const Tag('Confirmado', tone: TagTone.green),

@@ -1216,6 +1216,91 @@ async function t(name, fn) {
     await prest('POST', `/api/orders/${o.id}/status`, { action: 'recusar', reason: 'Sem agenda' });
     assert.strictEqual((await cliente('GET', `/api/orders/${o.id}`)).data.order.payment.status, 'estornado');
   });
+
+  // ---------- NEGOCIAR VALOR ----------
+  const nego = (who, id, body) => who('POST', `/api/orders/${id}/negociacao`, body);
+  await t('negociar: proposta no agendamento valida valor e descrição', async () => {
+    const bad = async (proposta) => (await book(cliente, vaza, D(55), '09:00', { proposta })).data.fields || {};
+    assert.ok((await bad({ valor: '120', descricao: 'Só a torneira' })).valor, 'igual ao anúncio não é proposta');
+    assert.ok((await bad({ valor: '5', descricao: 'Só a torneira' })).valor, 'mínimo R$ 10');
+    assert.ok((await bad({ valor: 'abc', descricao: 'Só a torneira' })).valor);
+    assert.ok((await bad({ valor: '1.200', descricao: 'Só a torneira' })).valor, '"1.200" é mil e duzentos (maior que o anúncio)');
+    assert.ok((await bad({ valor: '80', descricao: 'oi' })).descricao, 'precisa dizer o que quer');
+  });
+  let oNego;
+  await t('negociar: cliente propõe ao agendar -> prestador vê a vez dele, ninguém paga nem confirma', async () => {
+    const r = await book(cliente, vaza, D(55), '09:00', { proposta: { valor: '80,50', descricao: 'Só trocar o sifão da pia' } });
+    assert.strictEqual(r.status, 201, r.data.error);
+    oNego = r.data.order;
+    assert.strictEqual(oNego.price, 120);
+    assert.strictEqual(oNego.list_price, 120);
+    assert.deepStrictEqual(oNego.negotiation, { status: 'aguardando_prestador', offer: 80.5, by: 'cliente', description: 'Só trocar o sifão da pia', your_turn: false, can_counter: true });
+    assert.strictEqual(oNego.can_pay, false);
+    assert.strictEqual((await cliente('POST', `/api/orders/${oNego.id}/pagamento`, { metodo: 'pix' })).status, 409);
+    const vp = (await prest('GET', `/api/orders/${oNego.id}`)).data.order;
+    assert.strictEqual(vp.negotiation.your_turn, true);
+    assert.ok(!vp.actions.includes('confirmar'), 'com proposta aberta não confirma direto');
+    assert.strictEqual((await nego(cliente, oNego.id, { acao: 'aceitar' })).status, 409, 'não é a vez do cliente');
+    assert.strictEqual((await nego(cliente2.c, oNego.id, { acao: 'aceitar' })).status, 404);
+    const n = (await prest('GET', '/api/notificacoes')).data.notificacoes[0];
+    assert.strictEqual(n.titulo, 'Proposta de valor');
+  });
+  await t('negociar: contraproposta precisa ficar entre a proposta e o anúncio; cliente aceita -> valor fechado e confirmado', async () => {
+    assert.strictEqual((await nego(prest, oNego.id, { acao: 'contrapropor', valor: '70' })).status, 400, 'menor que a proposta do cliente');
+    assert.strictEqual((await nego(prest, oNego.id, { acao: 'contrapropor', valor: '130' })).status, 400, 'maior que o anúncio');
+    const c = await nego(prest, oNego.id, { acao: 'contrapropor', valor: '100', descricao: 'Inclui a peça' });
+    assert.strictEqual(c.status, 200, c.data.error);
+    assert.strictEqual(c.data.order.negotiation.status, 'aguardando_cliente');
+    assert.strictEqual(c.data.order.negotiation.your_turn, false);
+    const a = await nego(cliente, oNego.id, { acao: 'aceitar' });
+    assert.strictEqual(a.status, 200, a.data.error);
+    assert.strictEqual(a.data.order.status, 'confirmado');
+    assert.strictEqual(a.data.order.price, 100);
+    assert.strictEqual(a.data.order.list_price, 120);
+    assert.strictEqual(a.data.order.total, 105);
+    assert.strictEqual(a.data.order.negotiation.status, 'aceita');
+    assert.strictEqual(a.data.order.can_pay, true);
+    const h = (await cliente('GET', `/api/orders/${oNego.id}`)).data.order.history.map((e) => e.status);
+    assert.deepStrictEqual(h.slice(-3), ['proposta', 'proposta', 'proposta_aceita']);
+    assert.strictEqual((await nego(prest, oNego.id, { acao: 'contrapropor', valor: '110' })).status, 409, 'negociação encerrada');
+    const pay = await cliente('POST', `/api/orders/${oNego.id}/pagamento`, { metodo: 'cartao', cartao: { final: '4242', bandeira: 'Visa', parcelas: 1 } });
+    assert.strictEqual(pay.data.cobranca.valor, 105, 'paga o valor combinado + taxa');
+  });
+  await t('negociar: num pedido pendente já criado; prestador recusa -> pedido recusado', async () => {
+    const o = (await book(cliente, vaza, D(56), '09:00')).data.order;
+    assert.strictEqual(o.can_negotiate, true);
+    assert.strictEqual((await nego(prest, o.id, { acao: 'propor', valor: '60', descricao: 'Só a torneira' })).status, 403);
+    const p = await nego(cliente, o.id, { acao: 'propor', valor: '60', descricao: 'Só a torneira' });
+    assert.strictEqual(p.status, 200, p.data.error);
+    assert.strictEqual(p.data.order.can_negotiate, false);
+    assert.strictEqual((await nego(cliente, o.id, { acao: 'propor', valor: '50', descricao: 'Só a torneira' })).status, 409);
+    const r = await nego(prest, o.id, { acao: 'recusar', motivo: 'Valor muito baixo' });
+    assert.strictEqual(r.data.order.status, 'recusado');
+    assert.match(r.data.order.status_reason, /R\$ 60,00 recusada: Valor muito baixo/);
+    assert.strictEqual(r.data.order.negotiation.status, 'recusada');
+  });
+  await t('negociar: prestador aceita a proposta -> confirmado; pedido já pago não negocia', async () => {
+    const o = (await book(cliente, vaza, D(57), '09:00', { proposta: { valor: 90, descricao: 'Só o registro do banheiro' } })).data.order;
+    const a = await nego(prest, o.id, { acao: 'aceitar' });
+    assert.strictEqual(a.data.order.status, 'confirmado');
+    assert.strictEqual(a.data.order.price, 90);
+    const paid = (await book(cliente, vaza, D(57), '14:00')).data.order;
+    await cliente('POST', `/api/orders/${paid.id}/pagamento`, { metodo: 'cartao', cartao: { final: '4242', bandeira: 'Visa', parcelas: 1 } });
+    assert.strictEqual((await cliente('GET', `/api/orders/${paid.id}`)).data.order.can_negotiate, false);
+    assert.strictEqual((await nego(cliente, paid.id, { acao: 'propor', valor: '60', descricao: 'Só a torneira' })).status, 409);
+  });
+  await t('negociar: limite de contrapropostas', async () => {
+    const o = (await book(cliente, vaza, D(58), '09:00', { proposta: { valor: '20', descricao: 'Só olhar o vazamento' } })).data.order;
+    const vals = [110, 30, 100, 40, 90];
+    for (let i = 0; i < vals.length; i++) {
+      const who = i % 2 === 0 ? prest : cliente;
+      assert.strictEqual((await nego(who, o.id, { acao: 'contrapropor', valor: vals[i] })).status, 200, `rodada ${i}`);
+    }
+    const last = (await cliente('GET', `/api/orders/${o.id}`)).data.order.negotiation;
+    assert.strictEqual(last.can_counter, false);
+    assert.strictEqual((await nego(cliente, o.id, { acao: 'contrapropor', valor: 50 })).status, 409);
+    assert.strictEqual((await nego(cliente, o.id, { acao: 'recusar' })).data.order.status, 'cancelado');
+  });
   pms.close();
   ms.close();
 

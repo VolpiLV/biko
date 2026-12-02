@@ -11,6 +11,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../../auth/viewmodels/session_view_model.dart';
 import '../../client/views/order_screen.dart';
 import '../../home/app_navigator.dart';
+import '../../orders/negotiation.dart';
 import '../../orders/order_actions.dart';
 import '../../orders/viewmodels/orders_view_model.dart';
 import 'service_progress_screen.dart';
@@ -172,11 +173,13 @@ class _RequestBody extends StatelessWidget {
             ],
           ),
         ),
+        NegotiationCard(order: o, onChanged: onChanged),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             children: [
-              if (o.status == OrderStatus.pendente)
+              // Com proposta de valor aberta, a resposta é pelo cartão de negociação.
+              if (o.status == OrderStatus.pendente && !o.negotiating)
                 ButtonPair(
                   left: BikoButton(label: 'Recusar', style: BikoButtonStyle.outline, onPressed: () => act(OrderAction.recusar)),
                   right: BikoButton(label: 'Aceitar', onPressed: () => act(OrderAction.confirmar)),

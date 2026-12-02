@@ -14,6 +14,7 @@ import '../../../shared/widgets/biko_ui.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../auth/viewmodels/session_view_model.dart';
 import '../../home/app_navigator.dart';
+import '../../orders/negotiation.dart';
 import '../../orders/order_actions.dart';
 import '../../orders/viewmodels/orders_view_model.dart';
 import '../../payments/views/receipt_sheet.dart';
@@ -143,7 +144,11 @@ class OrderDetailBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              KeyValue('Serviço', Fmt.brl(o.price)),
+              if (o.negotiation?.status == NegotiationStatus.accepted) ...[
+                KeyValue('Preço do anúncio', Fmt.brl(o.listPrice)),
+                KeyValue('Serviço (valor combinado)', Fmt.brl(o.price)),
+              ] else
+                KeyValue('Serviço', Fmt.brl(o.price)),
               KeyValue('Taxa de Proteção Biko', Fmt.brl(o.protectionFee), onInfo: () => showProtectionFeeInfo(context)),
               if (pay != null && pay.status != PaymentStatus.recusado)
                 KeyValue(
@@ -164,6 +169,7 @@ class OrderDetailBody extends StatelessWidget {
             ],
           ),
         ),
+        NegotiationCard(order: o, onChanged: onChanged),
         if (o.review case final r?)
           BikoCard(
             child: Column(
@@ -188,6 +194,20 @@ class OrderDetailBody extends StatelessWidget {
                   onPressed: () async {
                     await pushScreen<void>(context, PaymentScreen(orderId: o.id));
                     await onChanged();
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (o.canNegotiate && isClient) ...[
+                BikoButton(
+                  label: 'Negociar valor',
+                  icon: Icons.handshake_outlined,
+                  style: BikoButtonStyle.outline,
+                  onPressed: () async {
+                    if (await startNegotiation(context, o)) {
+                      if (context.mounted) showAppSnackBar(context, 'Proposta enviada ao profissional.');
+                      await onChanged();
+                    }
                   },
                 ),
                 const SizedBox(height: 10),

@@ -28,6 +28,10 @@ const ACOES = {
   pago:       { titulo: 'Pagamento recebido',   para: 'prestador', texto: (e) => `${e.ator_nome || 'O cliente'} pagou "${e.pedido.servico}". ${e.nota || ''}`.trim() },
   estornado:  { titulo: 'Pagamento estornado',  para: 'outros',    texto: (e) => `O pagamento de "${e.pedido.servico}" foi devolvido ao cliente. ${e.nota || ''}`.trim() },
   remarcado:  { titulo: 'Horário remarcado',    para: 'cliente',   texto: (e) => `"${e.pedido.servico}" mudou de horário por um imprevisto no atendimento anterior. ${e.nota || ''}`.trim() },
+  // negociação de valor (vai para a outra parte: quem fez a proposta não é avisado)
+  proposta:          { titulo: 'Proposta de valor', para: 'outros', texto: (e) => `${e.ator_nome || 'Alguém'} enviou uma proposta para "${e.pedido.servico}": ${e.nota || ''}`.trim() },
+  proposta_aceita:   { titulo: 'Proposta aceita',   para: 'outros', texto: (e) => `${e.ator_nome || 'Alguém'} aceitou a proposta de "${e.pedido.servico}". ${e.nota || ''}`.trim() },
+  proposta_recusada: { titulo: 'Proposta recusada', para: 'outros', texto: (e) => `${e.ator_nome || 'Alguém'} recusou a proposta de "${e.pedido.servico}". ${e.nota || ''}`.trim() },
 };
 const dataBR = (d) => String(d || '').split('-').reverse().join('/');
 // o texto da nota já vem montado pela API; aqui só aproveitamos o motivo quando existe

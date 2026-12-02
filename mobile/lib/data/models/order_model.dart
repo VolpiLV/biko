@@ -73,6 +73,9 @@ String orderEventLabel(String kind) {
     'remarcado': 'Horário remarcado',
     'pago': 'Pagamento aprovado',
     'estornado': 'Pagamento estornado',
+    'proposta': 'Proposta de valor',
+    'proposta_aceita': 'Proposta aceita',
+    'proposta_recusada': 'Proposta recusada',
   };
   for (final s in OrderStatus.values) {
     if (s.apiValue == kind) return s.label;
@@ -134,7 +137,24 @@ class OrderModel {
     this.canReview = false,
     this.review,
     this.clientSince,
-  }) : total = total ?? price + protectionFee;
+    double? listPrice,
+    this.canNegotiate = false,
+    this.negotiation,
+  })  : total = total ?? price + protectionFee,
+        listPrice = listPrice ?? price;
+
+  // ---- negociação de valor ----
+  /// Preço do anúncio (o [price] vira o valor combinado quando uma proposta é aceita).
+  final double listPrice;
+
+  /// O cliente ainda pode abrir uma negociação (pendente, sem negociação e sem pagamento).
+  final bool canNegotiate;
+
+  /// null = o pedido nunca foi negociado.
+  final Negotiation? negotiation;
+
+  /// Negociação em andamento (o pagamento fica bloqueado até alguém aceitar).
+  bool get negotiating => negotiation?.isOpen ?? false;
 
   /// Taxa de Proteção Biko cobrada do cliente (R$ 5,00 no Figma).
   final double protectionFee;
@@ -237,6 +257,9 @@ class OrderModel {
       canReview: json['can_review'] == true,
       review: json['review'] is Map<String, dynamic> ? OrderReview.fromJson(readMap(json, 'review')) : null,
       clientSince: readDateFlexibleOrNull(json, 'client_since'),
+      listPrice: readNumOrNull(json, 'list_price'),
+      canNegotiate: json['can_negotiate'] == true,
+      negotiation: json['negotiation'] is Map<String, dynamic> ? Negotiation.fromJson(readMap(json, 'negotiation')) : null,
     );
   }
 
@@ -250,6 +273,65 @@ class OrderModel {
 
   /// "Iniciar" mais de 30 min antes do horário é uma antecipação (pede confirmação).
   bool isEarlyStart(DateTime now) => startsAt.difference(now) > const Duration(minutes: 30);
+}
+
+/// Situação da negociação de valor.
+enum NegotiationStatus {
+  waitingProvider('aguardando_prestador'),
+  waitingClient('aguardando_cliente'),
+  accepted('aceita'),
+  refused('recusada');
+
+  const NegotiationStatus(this.apiValue);
+
+  final String apiValue;
+
+  static NegotiationStatus fromApi(Object? value) {
+    for (final s in NegotiationStatus.values) {
+      if (s.apiValue == value) return s;
+    }
+    return refused; // valor novo no backend: trata como encerrada (não mostra botões)
+  }
+}
+
+/// Negociação de valor do pedido ("Negociar"): última proposta e de quem é a vez.
+class Negotiation {
+  const Negotiation({
+    required this.status,
+    required this.offer,
+    required this.byClient,
+    this.description,
+    this.yourTurn = false,
+    this.canCounter = true,
+  });
+
+  final NegotiationStatus status;
+
+  /// Valor da última proposta (ou o valor combinado, se aceita).
+  final double offer;
+
+  /// A última proposta foi do cliente (senão, do prestador).
+  final bool byClient;
+
+  /// O que o cliente precisa (ex.: "trocar só 5 telhas").
+  final String? description;
+
+  /// É a vez do usuário logado responder (aceitar, contrapropor ou recusar).
+  final bool yourTurn;
+
+  /// Ainda dá para fazer contraproposta (há um limite de idas e voltas).
+  final bool canCounter;
+
+  bool get isOpen => status == NegotiationStatus.waitingProvider || status == NegotiationStatus.waitingClient;
+
+  factory Negotiation.fromJson(Map<String, dynamic> json) => Negotiation(
+        status: NegotiationStatus.fromApi(json['status']),
+        offer: readNum(json, 'offer'),
+        byClient: json['by'] == 'cliente',
+        description: readStringOrNull(json, 'description'),
+        yourTurn: json['your_turn'] == true,
+        canCounter: json['can_counter'] != false,
+      );
 }
 
 /// Avaliação que o cliente deu depois do serviço.

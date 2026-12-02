@@ -4,6 +4,27 @@ import '../models/dashboard_models.dart';
 import '../models/order_model.dart';
 import '../models/paged.dart';
 
+/// Proposta de valor ("Negociar"): quanto pagar e o que precisa ser feito.
+class PriceProposal {
+  const PriceProposal({required this.value, this.description = ''});
+
+  final double value;
+  final String description;
+
+  Map<String, Object> toJson() => {'valor': value, if (description.trim().isNotEmpty) 'descricao': description.trim()};
+}
+
+enum NegotiationAction {
+  propor('propor'),
+  contrapropor('contrapropor'),
+  aceitar('aceitar'),
+  recusar('recusar');
+
+  const NegotiationAction(this.apiValue);
+
+  final String apiValue;
+}
+
 /// Pedidos/agendamentos e painel do prestador.
 class OrderService {
   const OrderService(this._api);
@@ -39,6 +60,7 @@ class OrderService {
     required String time,
     required String address,
     required String notes,
+    PriceProposal? proposal,
   }) =>
       _api.post(
         '/api/orders',
@@ -49,6 +71,18 @@ class OrderService {
           'time': time,
           'address': address.trim(),
           'notes': notes.trim(),
+          if (proposal != null) 'proposta': proposal.toJson(),
+        },
+      );
+
+  /// Negociação de valor: propor (cliente, pedido pendente), contrapropor, aceitar ou recusar.
+  Future<OrderModel> negotiate(int id, NegotiationAction action, {PriceProposal? proposal, String? reason}) => _api.post(
+        '/api/orders/$id/negociacao',
+        (json) => OrderModel.fromJson(readMap(json, 'order')),
+        body: {
+          'acao': action.apiValue,
+          ...?proposal?.toJson(),
+          if (reason != null && reason.trim().isNotEmpty) 'motivo': reason.trim(),
         },
       );
 
