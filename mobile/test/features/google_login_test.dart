@@ -75,6 +75,41 @@ void main() {
     expect(tokens.token, isNull);
   });
 
+  test('conta nova: mostra os Termos; aceitou -> reaproveita o token, manda terms e entra', () async {
+    service.googleNeedsTerms = true;
+    var asked = 0;
+    await login.google(confirmTerms: () async {
+      asked++;
+      return true;
+    });
+    expect(asked, 1);
+    expect(google.calls, 1, reason: 'não abre a escolha de conta de novo');
+    expect(service.googleCalls, 2);
+    expect(service.lastGoogleTerms, isTrue);
+    expect(session.user, isNotNull);
+    expect(login.errorMessage, isNull);
+  });
+
+  test('conta nova: não aceitou os Termos -> fica no login, sem conta e sem erro', () async {
+    service.googleNeedsTerms = true;
+    await login.google(confirmTerms: () async => false);
+    expect(service.googleCalls, 1);
+    expect(session.user, isNull);
+    expect(tokens.token, isNull);
+    expect(login.errorMessage, isNull);
+  });
+
+  test('conta que já existe não pede os Termos', () async {
+    var asked = 0;
+    await login.google(confirmTerms: () async {
+      asked++;
+      return true;
+    });
+    expect(asked, 0);
+    expect(service.lastGoogleTerms, isFalse);
+    expect(session.user, isNotNull);
+  });
+
   test('logout também esquece a conta Google escolhida', () async {
     await login.google();
     await repository.logout();

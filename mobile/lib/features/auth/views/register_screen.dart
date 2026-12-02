@@ -11,6 +11,7 @@ import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../viewmodels/register_view_model.dart';
 import 'auth_widgets.dart';
+import 'terms_of_service.dart';
 
 /// Cadastro do cliente. Com dados digitados, voltar pede confirmação.
 class RegisterScreen extends StatefulWidget {
@@ -28,6 +29,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _dirty = false;
+  bool _terms = false;
+  String? _termsError;
 
   late final List<TextEditingController> _controllers = [
     _nameController,
@@ -47,7 +50,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   /// Só reconstrói quando o estado "tem alterações" muda (não a cada tecla).
   void _updateDirty() {
-    final dirty = _controllers.any((c) => c.text.isNotEmpty);
+    final dirty = _terms || _controllers.any((c) => c.text.isNotEmpty);
     if (dirty != _dirty) setState(() => _dirty = dirty);
   }
 
@@ -67,7 +70,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final form = _formKey.currentState;
-    if (form == null || !form.validate()) return;
+    final valid = form?.validate() ?? false;
+    setState(() => _termsError = _terms ? null : TermsOfService.required);
+    if (!valid || !_terms) return;
     final created = await context.read<RegisterViewModel>().submit(
           RegisterInput(
             name: _nameController.text,
@@ -75,6 +80,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             phone: _phoneController.text,
             password: _passwordController.text,
             role: UserRole.cliente,
+            acceptedTerms: _terms,
           ),
         );
     // Erros por campo vindos do servidor (ex.: e-mail já cadastrado) aparecem no próprio campo.
@@ -177,6 +183,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           enabled: enabled,
                           validator: Validators.confirmPassword(() => _passwordController.text),
                           onFieldSubmitted: (_) => _submit(),
+                        ),
+                        TermsAcceptance(
+                          value: _terms,
+                          enabled: enabled,
+                          error: _termsError ?? vm.fieldError('terms'),
+                          onChanged: (v) {
+                            vm.clearFieldError('terms');
+                            setState(() {
+                              _terms = v;
+                              if (v) _termsError = null;
+                            });
+                            _updateDirty();
+                          },
                         ),
                         const SizedBox(height: 22),
                         BikoButton(label: 'Criar conta', trailingIcon: Icons.arrow_forward, loading: vm.loading, onPressed: _submit),

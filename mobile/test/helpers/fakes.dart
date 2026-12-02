@@ -67,7 +67,13 @@ class FakeAuthService implements AuthService {
   AppException? googleError;
   String? lastGoogleToken;
   bool? lastGoogleProvider;
+  bool? lastGoogleTerms;
+  int googleCalls = 0;
+
+  /// Simula conta Google nova: recusa (campo `terms`) enquanto os Termos não forem aceitos.
+  bool googleNeedsTerms = false;
   ProfessionalCheck? lastProfessional;
+  bool? lastRegisterTerms;
 
   @override
   Future<AuthResult> login({
@@ -86,10 +92,12 @@ class FakeAuthService implements AuthService {
     required String email,
     required String password,
     required UserRole role,
+    required bool acceptedTerms,
     String? phone,
     ProfessionalCheck? professional,
   }) async {
     lastProfessional = professional;
+    lastRegisterTerms = acceptedTerms;
     final error = registerError;
     if (error != null) throw error;
     return registerResult ?? sampleAuthResult();
@@ -113,9 +121,18 @@ class FakeAuthService implements AuthService {
   Future<GoogleConfig> googleConfig() async => googleConfigResult;
 
   @override
-  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false}) async {
+  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false, bool acceptedTerms = false}) async {
+    googleCalls++;
     lastGoogleToken = idToken;
     lastGoogleProvider = provider;
+    lastGoogleTerms = acceptedTerms;
+    if (googleNeedsTerms && !acceptedTerms) {
+      throw const AppException(
+        AppErrorKind.validation,
+        'Para criar a conta, marque que você leu e aceita os Termos de Serviço.',
+        fields: {'terms': 'Para criar a conta, marque que você leu e aceita os Termos de Serviço.'},
+      );
+    }
     final error = googleError;
     if (error != null) throw error;
     return sampleAuthResult();

@@ -30,6 +30,7 @@ class AuthRepository {
     required String email,
     required String password,
     required UserRole role,
+    required bool acceptedTerms,
     String? phone,
     ProfessionalCheck? professional,
   }) async {
@@ -38,6 +39,7 @@ class AuthRepository {
       email: email,
       password: password,
       role: role,
+      acceptedTerms: acceptedTerms,
       phone: phone,
       professional: professional,
     );
@@ -45,19 +47,37 @@ class AuthRepository {
     return result.user;
   }
 
+  /// Token do Google guardado quando o servidor pediu o aceite dos Termos (conta nova):
+  /// depois do aceite ele é reaproveitado, sem abrir a escolha de conta de novo.
+  String? _pendingGoogleToken;
+
   /// Entrar com Google. Devolve null se a pessoa fechou a escolha de conta.
-  Future<UserModel?> loginWithGoogle({bool provider = false}) async {
-    final config = await _service.googleConfig();
-    final clientId = config.clientId;
-    if (!config.enabled || clientId == null || clientId.isEmpty) {
-      throw const AppException(AppErrorKind.unknown, 'O login com Google ainda não foi ativado no servidor. Use e-mail e senha.');
+  /// Conta nova sem [acceptedTerms]: o servidor responde com erro no campo `terms`
+  /// (veja [needsTerms]); a tela mostra os Termos e chama de novo com [acceptedTerms].
+  Future<UserModel?> loginWithGoogle({bool provider = false, bool acceptedTerms = false}) async {
+    var idToken = acceptedTerms ? _pendingGoogleToken : null;
+    _pendingGoogleToken = null;
+    if (idToken == null) {
+      final config = await _service.googleConfig();
+      final clientId = config.clientId;
+      if (!config.enabled || clientId == null || clientId.isEmpty) {
+        throw const AppException(AppErrorKind.unknown, 'O login com Google ainda não foi ativado no servidor. Use e-mail e senha.');
+      }
+      idToken = await _google.idToken(serverClientId: clientId);
+      if (idToken == null) return null;
     }
-    final idToken = await _google.idToken(serverClientId: clientId);
-    if (idToken == null) return null;
-    final result = await _service.loginWithGoogle(idToken: idToken, provider: provider);
-    await _tokens.save(result.token);
-    return result.user;
+    try {
+      final result = await _service.loginWithGoogle(idToken: idToken, provider: provider, acceptedTerms: acceptedTerms);
+      await _tokens.save(result.token);
+      return result.user;
+    } on AppException catch (e) {
+      if (needsTerms(e)) _pendingGoogleToken = idToken;
+      rethrow;
+    }
   }
+
+  /// O servidor recusou porque a conta é nova e os Termos de Serviço não foram aceitos.
+  static bool needsTerms(AppException e) => e.fields.containsKey('terms');
 
   /// Ao abrir o app: devolve o usuário se o token salvo ainda vale, ou null.
   /// Erros de rede são repassados (o token é mantido para tentar de novo).

@@ -94,20 +94,26 @@ async function t(name, fn) {
     assert.strictEqual(r.status, 400);
     assert.ok(r.data.fields.name && r.data.fields.email && r.data.fields.password);
   });
+  await t('cadastro de cliente sem aceitar os Termos de Serviço -> 400 (campo terms)', async () => {
+    const r = await anon('POST', '/api/auth/register', { name: 'Sem Termos', email: 'semtermos@teste.com', password: 'Senha1234' });
+    assert.strictEqual(r.status, 400);
+    assert.ok(/Termos de Serviço/.test(r.data.fields.terms));
+    assert.strictEqual((await anon('POST', '/api/auth/register', { name: 'Sem Termos', email: 'semtermos@teste.com', password: 'Senha1234', terms: 'sim' })).status, 400, 'só aceita terms: true');
+  });
   const novo = client();
   await t('cadastro válido -> 201 e já fica logado', async () => {
-    const r = await novo('POST', '/api/auth/register', { name: 'Ana Souza', email: 'Ana@Teste.com', phone: '(47) 98888-7777', password: 'Senha1234' });
+    const r = await novo('POST', '/api/auth/register', { name: 'Ana Souza', email: 'Ana@Teste.com', phone: '(47) 98888-7777', password: 'Senha1234', terms: true });
     assert.strictEqual(r.status, 201);
     assert.strictEqual(r.data.user.email, 'ana@teste.com');
     assert.strictEqual((await novo('GET', '/api/auth/me')).status, 200);
   });
   await t('cadastro com e-mail repetido -> 409', async () => {
-    const r = await anon('POST', '/api/auth/register', { name: 'Outra Ana', email: 'ana@teste.com', password: 'Senha1234' });
+    const r = await anon('POST', '/api/auth/register', { name: 'Outra Ana', email: 'ana@teste.com', password: 'Senha1234', terms: true });
     assert.strictEqual(r.status, 409);
     assert.ok(r.data.fields.email);
   });
   await t('auto-cadastro NUNCA cria admin (role=admin vira cliente)', async () => {
-    const r = await anon('POST', '/api/auth/register', { name: 'Hacker X', email: 'hacker@x.com', password: 'Senha1234', role: 'admin' });
+    const r = await anon('POST', '/api/auth/register', { name: 'Hacker X', email: 'hacker@x.com', password: 'Senha1234', role: 'admin', terms: true });
     assert.strictEqual(r.data.user.role, 'cliente');
   });
   await t('cadastro como prestador exige CPF válido, maioridade e termos', async () => {
@@ -252,7 +258,7 @@ async function t(name, fn) {
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   async function newUser(email, name, role = 'cliente', password = 'Senha1234') {
     const c = client();
-    const r = await c('POST', '/api/auth/register', { name, email, phone: '(47) 98888-0000', password, role, ...(role === 'prestador' ? { cpf: '52998224725', birth_date: '1990-01-01', terms: true } : {}) });
+    const r = await c('POST', '/api/auth/register', { name, email, phone: '(47) 98888-0000', password, role, terms: true, ...(role === 'prestador' ? { cpf: '52998224725', birth_date: '1990-01-01' } : {}) });
     assert.strictEqual(r.status, 201, `cadastro de ${email}: ${r.data.error}`);
     return { c, id: r.data.user.id, email, password };
   }
@@ -838,7 +844,7 @@ async function t(name, fn) {
   await t('bearer: cadastro mobile já devolve token utilizável', async () => {
     const r = await fetch(base + '/api/auth/register', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
-      body: JSON.stringify({ name: 'Mobile Teste', email: 'mobile@x.com', password: 'Senha1234' }),
+      body: JSON.stringify({ name: 'Mobile Teste', email: 'mobile@x.com', password: 'Senha1234', terms: true }),
     });
     const data = await r.json();
     assert.strictEqual(r.status, 201);
@@ -1233,8 +1239,14 @@ async function t(name, fn) {
     'tok-prest-novo-0000000000': { sub: 'g-6', email: 'prest.novo@gmail.com', email_verified: true, name: 'Prest Novo' },
   };
   server.google.usarVerificador(async (tk) => { const c = contasGoogle[tk]; if (!c) throw new Error('assinatura inválida'); return c; });
-  await t('Google: e-mail novo cria conta de cliente e já entra (token no app)', async () => {
+  await t('Google: e-mail novo pede o aceite dos Termos de Serviço antes de criar a conta', async () => {
     const r = await mobile({ id_token: 'tok-nova-pessoa-000000000' });
+    assert.strictEqual(r.status, 400);
+    assert.ok(/Termos de Serviço/.test(r.data.fields.terms));
+    assert.ok(!r.data.token, 'não entra nem cria conta');
+  });
+  await t('Google: e-mail novo cria conta de cliente e já entra (token no app)', async () => {
+    const r = await mobile({ id_token: 'tok-nova-pessoa-000000000', terms: true });
     assert.strictEqual(r.status, 201, r.data.error);
     assert.strictEqual(r.data.novo, true);
     assert.strictEqual(r.data.user.role, 'cliente');

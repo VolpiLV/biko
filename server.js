@@ -225,6 +225,8 @@ function route(method, pattern, opts, handler) {
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
   routes.push({ method, re, keys, opts, handler });
 }
+const TERMS_REQUIRED = 'Para criar a conta, marque que você leu e aceita os Termos de Serviço.';
+const nowIso = () => new Date().toISOString().slice(0, 19).replace('T', ' '); // mesmo formato do created_at
 const emailTaken = async (mail, exceptId) => (await T.users.where('email', '==', mail)).some((u) => u.id !== exceptId);
 
 // ----- AUTENTICAÇÃO -----
@@ -244,13 +246,14 @@ route('POST', '/api/auth/register', {}, async (ctx) => {
     const age = idade(birth);
     if (age === null) errors.birth_date = 'Informe a data de nascimento (DD/MM/AAAA).';
     else if (age < 18) errors.birth_date = 'Apenas maiores de 18 anos podem prestar serviços no Biko.';
-    if (!ctx.body.terms) errors.terms = 'Aceite os Termos do Prestador para continuar.';
   }
+  // Termos de Serviço: aceite obrigatório em toda criação de conta (cliente ou prestador).
+  if (ctx.body.terms !== true) errors.terms = TERMS_REQUIRED;
   if (Object.keys(errors).length) fail(400, 'Dados inválidos.', errors);
   const mail = email.trim().toLowerCase();
   const id = await tx(async () => {
     if (await emailTaken(mail)) fail(409, 'Este e-mail já está cadastrado.', { email: 'E-mail já cadastrado.' });
-    return T.users.insert({ ...newUser(name.trim(), mail, phone, password, finalRole), ...(cpf ? { cpf, birth_date: birth, online: 1 } : {}) });
+    return T.users.insert({ ...newUser(name.trim(), mail, phone, password, finalRole), terms_accepted_at: nowIso(), ...(cpf ? { cpf, birth_date: birth, online: 1 } : {}) });
   });
   const session = await startSession(ctx, id);
   return [201, { user: publicUser(await T.users.get(id)), ...session }];
@@ -303,10 +306,12 @@ route('POST', '/api/auth/google', {}, async (ctx) => {
     if (ctx.body.role === 'prestador') {
       fail(404, 'Ainda não há conta de profissional com este Google. Toque em "Cadastre-se como Profissional" (precisa do CPF).');
     }
+    // Conta nova: o app mostra os Termos de Serviço e manda de novo com terms: true.
+    if (ctx.body.terms !== true) fail(400, TERMS_REQUIRED, { terms: TERMS_REQUIRED });
     let name = String(g.name || '').trim().slice(0, 80);
     if (name.length < 3) name = mail.split('@')[0].slice(0, 80);
     // Senha aleatória: quem quiser entrar também com senha usa o "Esqueceu?".
-    const id = await T.users.insert({ ...newUser(name, mail, null, newToken(), 'cliente'), google_sub: g.sub });
+    const id = await T.users.insert({ ...newUser(name, mail, null, newToken(), 'cliente'), google_sub: g.sub, terms_accepted_at: nowIso() });
     return { user: await T.users.get(id), criado: true };
   });
   return [criado ? 201 : 200, { user: publicUser(user), novo: criado, ...(await startSession(ctx, user.id)) }];

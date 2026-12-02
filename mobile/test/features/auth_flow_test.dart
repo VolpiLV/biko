@@ -146,12 +146,23 @@ void main() {
           phone: '',
           password: 'Senha1234',
           role: UserRole.prestador,
+          acceptedTerms: true,
         ),
       );
       expect(created, isFalse);
       expect(vm.fieldError('email'), 'E-mail já cadastrado.');
       vm.clearFieldError('email');
       expect(vm.fieldError('email'), isNull);
+      vm.dispose();
+    });
+
+    test('cadastro manda o aceite dos Termos de Serviço ao servidor', () async {
+      final vm = RegisterViewModel(repository, session);
+      final created = await vm.submit(
+        const RegisterInput(name: 'Ana Souza', email: 'ana@x.com', phone: '', password: 'Senha1234', role: UserRole.cliente, acceptedTerms: true),
+      );
+      expect(created, isTrue);
+      expect(service.lastRegisterTerms, isTrue);
       vm.dispose();
     });
   });

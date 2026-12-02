@@ -13,8 +13,12 @@ class RegisterInput {
     required this.phone,
     required this.password,
     required this.role,
+    required this.acceptedTerms,
     this.professional,
   });
+
+  /// Marcou "Li e aceito os Termos de Serviço" (obrigatório; o servidor confere).
+  final bool acceptedTerms;
 
   /// Só no cadastro do profissional (CPF, nascimento e termos).
   final ProfessionalCheck? professional;
@@ -62,6 +66,7 @@ class RegisterViewModel extends BaseViewModel {
         phone: input.phone.trim(),
         password: input.password,
         role: input.role,
+        acceptedTerms: input.acceptedTerms,
         professional: input.professional,
       );
       _session.signIn(user);

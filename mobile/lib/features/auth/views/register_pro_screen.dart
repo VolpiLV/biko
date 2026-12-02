@@ -15,6 +15,7 @@ import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../viewmodels/register_view_model.dart';
 import 'auth_widgets.dart';
+import 'terms_of_service.dart';
 
 /// Cadastro do profissional (tela "Prest 2"), em 2 passos:
 /// 1) Verificação do Profissional: nome, CPF, nascimento (18+) e termos.
@@ -80,7 +81,7 @@ class _RegisterProScreenState extends State<RegisterProScreen> {
 
   void _next() {
     final ok = _step1.currentState?.validate() ?? false;
-    setState(() => _termsError = _terms ? null : 'Aceite os Termos do Prestador para continuar.');
+    setState(() => _termsError = _terms ? null : TermsOfService.required);
     if (ok && _terms) setState(() => _step = 2);
   }
 
@@ -95,7 +96,8 @@ class _RegisterProScreenState extends State<RegisterProScreen> {
         phone: _phone.text,
         password: _password.text,
         role: UserRole.prestador,
-        professional: ProfessionalCheck(cpf: _cpf.text, birthDate: _birth.text, terms: _terms),
+        acceptedTerms: _terms,
+        professional: ProfessionalCheck(cpf: _cpf.text, birthDate: _birth.text),
       ),
     );
     if (!mounted) return;
@@ -103,7 +105,7 @@ class _RegisterProScreenState extends State<RegisterProScreen> {
       showAppSnackBar(context, 'Cadastro verificado! Agora cadastre seus serviços no Perfil.');
       return;
     }
-    // Problema na verificação (CPF, idade, termos): volta para o passo 1.
+    // Problema na verificação (CPF, idade, Termos de Serviço): volta para o passo 1.
     if (['cpf', 'birth_date', 'terms'].any((f) => vm.fieldError(f) != null)) {
       setState(() => _step = 1);
       WidgetsBinding.instance.addPostFrameCallback((_) => _step1.currentState?.validate());
@@ -240,40 +242,18 @@ class _RegisterProScreenState extends State<RegisterProScreen> {
                           )
                         : Text('Menor de 18 anos: não é possível prestar serviços.', style: TextStyle(color: c.danger, fontSize: 12)),
                   ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: () => setState(() {
-                    _terms = !_terms;
-                    if (_terms) _termsError = null;
-                  }),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Checkbox(
-                        value: _terms,
-                        onChanged: (v) => setState(() {
-                          _terms = v ?? false;
-                          if (_terms) _termsError = null;
-                        }),
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text.rich(
-                            TextSpan(children: [
-                              const TextSpan(text: 'Declaro que os dados pertencem a mim e aceito os '),
-                              TextSpan(text: 'Termos do Prestador', style: TextStyle(fontWeight: FontWeight.w700, color: c.blue)),
-                              const TextSpan(text: '.'),
-                            ]),
-                            style: const TextStyle(fontSize: 13, height: 1.4),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                TermsAcceptance(
+                  value: _terms,
+                  label: 'Declaro que os dados pertencem a mim e aceito os Termos de Serviço do Biko.',
+                  error: _termsError ?? vm.fieldError('terms'),
+                  onChanged: (v) {
+                    vm.clearFieldError('terms');
+                    setState(() {
+                      _terms = v;
+                      if (v) _termsError = null;
+                    });
+                  },
                 ),
-                if (_termsError ?? vm.fieldError('terms') case final e?)
-                  Text(e, style: TextStyle(color: c.danger, fontSize: 12)),
                 const SizedBox(height: 20),
                 BikoButton(label: 'Validar e Continuar', trailingIcon: Icons.arrow_forward, onPressed: _next),
                 Padding(

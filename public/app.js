@@ -188,6 +188,17 @@ const stars = (r, n) => (r ? `<span class="star">${ic('star')}</span><b>${fmtRat
 // =====================================================================
 // LOGIN / CADASTRO (telas "Usua 1" e "Prest 1/2" do Figma)
 // =====================================================================
+// Termos de Serviço: aparecem só na criação de conta, com aceite obrigatório (o servidor confere).
+const TERMS_HTML = `<div class="terms-box" tabindex="0" aria-label="Termos de Serviço do Biko">
+  <div class="terms-title">Termos de Serviço</div>
+  <b>Pagamento não realizado ou serviço não prestado</b>
+  <p><b>1.</b> Se o pagamento combinado não for feito, ou se o serviço contratado não for realizado, a parte prejudicada (Cliente ou Prestador) pode entrar em contato com o Biko pelos canais de atendimento do aplicativo para relatar o ocorrido.</p>
+  <p><b>2.</b> Depois de analisar o relato, o Biko terá o direito de fornecer à parte prejudicada as informações cadastrais da outra parte registradas no aplicativo, como nome completo, CPF, telefone e endereço. Essas informações servem exclusivamente para que a parte prejudicada registre um boletim de ocorrência por fraude e tome as medidas legais cabíveis.</p>
+  <p><b>3.</b> Ao aceitar estes Termos, Cliente e Prestador declaram estar cientes de que seus dados cadastrais podem ser compartilhados nas situações descritas nesta cláusula. Esse compartilhamento tem base na Lei Geral de Proteção de Dados (Lei nº 13.709/2018, art. 7º, inciso VI), que permite o uso de dados pessoais para o exercício regular de direitos em processo judicial, administrativo ou arbitral.</p>
+</div>`;
+const TERMS_REQUIRED = 'Para criar a conta, marque que você leu e aceita os Termos de Serviço.';
+const termsCheck = (label, checked) => `${TERMS_HTML}<label class="check-row"><input type="checkbox" name="terms" ${checked ? 'checked' : ''}><span>${label}</span></label><div class="field-error" data-err="terms"></div>`;
+
 const socialSoon = (name) => toast(`Entrar com ${name} ainda não está disponível nesta versão. Use e-mail ou telefone.`);
 
 function viewLogin() {
@@ -266,6 +277,7 @@ function viewRegister() {
       <div class="field">${ic('lock')}<input id="password" name="password" type="password" autocomplete="new-password" placeholder="Mín. 8 caracteres, letras e números"></div><div class="field-error" data-err="password"></div>
       <label class="lbl" for="confirm">Confirmar senha</label>
       <div class="field">${ic('lock')}<input id="confirm" name="confirm" type="password" autocomplete="new-password"></div><div class="field-error" data-err="confirm"></div>
+      ${termsCheck('Li e aceito os <b style="color:var(--blue)">Termos de Serviço</b> do Biko.')}
       <button class="btn" type="submit" style="margin-top:22px">Criar conta ${ic('arrow')}</button>
     </form>
     <div class="auth-foot" style="margin-top:22px">Já tem conta? <button class="link" id="goLogin">Entrar</button></div>
@@ -282,11 +294,12 @@ function viewRegister() {
     if (!EMAIL_RE.test(v.email.trim())) fields.email = 'Informe um e-mail válido.';
     const pe = pwError(v.password); if (pe) fields.password = pe;
     if (v.password !== v.confirm) fields.confirm = 'As senhas não conferem.';
+    if (!f.terms.checked) fields.terms = TERMS_REQUIRED;
     showFieldErrors(f, fields); formAlert(f, '');
     if (Object.keys(fields).length) return;
     const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
     try {
-      const { user } = await api('POST', '/api/auth/register', { name: v.name, email: v.email, phone: v.phone, password: v.password, role: 'cliente' });
+      const { user } = await api('POST', '/api/auth/register', { name: v.name, email: v.email, phone: v.phone, password: v.password, role: 'cliente', terms: true });
       toast('Conta criada com sucesso!');
       enterApp(user);
     } catch (err) { showFieldErrors(f, err.fields); formAlert(f, err.message); btn.disabled = false; }
@@ -312,8 +325,7 @@ function viewRegisterPro() {
         <label class="lbl" for="birth">Data de Nascimento</label>
         <div class="field">${ic('cal')}<input id="birth" name="birth_date" inputmode="numeric" value="${esc(d.birth || '')}" placeholder="DD/MM/AAAA"></div><div class="field-error" data-err="birth_date"></div>
         <div id="ageOk"></div>
-        <label class="check-row"><input type="checkbox" name="terms" ${d.terms ? 'checked' : ''}><span>Declaro que os dados pertencem a mim e aceito os <b style="color:var(--blue)">Termos do Prestador</b>.</span></label>
-        <div class="field-error" data-err="terms"></div>
+        ${termsCheck('Declaro que os dados pertencem a mim e aceito os <b style="color:var(--blue)">Termos de Serviço</b> do Biko.', d.terms)}
         <button class="btn" type="submit" style="margin-top:20px">Validar e Continuar ${ic('arrow')}</button>
         <p class="small muted center" style="margin:12px 0 0">Para testar: CPF 529.982.247-25</p>
       </form>
@@ -337,7 +349,7 @@ function viewRegisterPro() {
       if (!cpfOk(f.cpf.value)) fields.cpf = 'CPF inválido. Confira os números.';
       const a = ageOf(f.birth_date.value);
       if (a === null) fields.birth_date = 'Informe a data no formato DD/MM/AAAA.'; else if (a < 18) fields.birth_date = 'Apenas maiores de 18 anos podem prestar serviços no Biko.';
-      if (!f.terms.checked) fields.terms = 'Aceite os Termos do Prestador para continuar.';
+      if (!f.terms.checked) fields.terms = TERMS_REQUIRED;
       showFieldErrors(f, fields);
       if (Object.keys(fields).length) return;
       Object.assign(d, { name: f.name.value.trim(), cpf: f.cpf.value, birth: f.birth_date.value, terms: true, step: 2 });

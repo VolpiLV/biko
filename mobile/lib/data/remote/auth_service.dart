@@ -5,17 +5,17 @@ import '../models/user_model.dart';
 import '../models/user_role.dart';
 
 /// Verificação do Profissional (só no cadastro de prestador): CPF válido,
-/// maior de 18 anos e aceite dos Termos do Prestador. O servidor confere de novo.
+/// maior de 18 anos. O servidor confere de novo. (O aceite dos Termos de Serviço vai
+/// em `acceptedTerms` do cadastro, igual para cliente e prestador.)
 class ProfessionalCheck {
-  const ProfessionalCheck({required this.cpf, required this.birthDate, required this.terms});
+  const ProfessionalCheck({required this.cpf, required this.birthDate});
 
   final String cpf;
 
   /// "DD/MM/AAAA"
   final String birthDate;
-  final bool terms;
 
-  Map<String, Object> toJson() => {'cpf': cpf.replaceAll(RegExp(r'\D'), ''), 'birth_date': birthDate, 'terms': terms};
+  Map<String, Object> toJson() => {'cpf': cpf.replaceAll(RegExp(r'\D'), ''), 'birth_date': birthDate};
 }
 
 /// Resposta de GET /api/auth/google.
@@ -47,6 +47,7 @@ class AuthService {
     required String email,
     required String password,
     required UserRole role,
+    required bool acceptedTerms,
     String? phone,
     ProfessionalCheck? professional,
   }) =>
@@ -58,6 +59,7 @@ class AuthService {
           'email': email,
           'password': password,
           'role': role.apiValue,
+          'terms': acceptedTerms,
           if (phone != null && phone.isNotEmpty) 'phone': phone,
           ...?professional?.toJson(),
         },
@@ -68,10 +70,11 @@ class AuthService {
 
   /// Entra (ou cria a conta de cliente) com o ID token do Google.
   /// [provider]: veio da Área do Prestador (aí o servidor não cria conta nova sem o CPF).
-  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false}) => _api.post(
+  /// [acceptedTerms]: a pessoa aceitou os Termos de Serviço (exigido só quando a conta é nova).
+  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false, bool acceptedTerms = false}) => _api.post(
         '/api/auth/google',
         AuthResult.fromJson,
-        body: {'id_token': idToken, if (provider) 'role': UserRole.prestador.apiValue},
+        body: {'id_token': idToken, if (provider) 'role': UserRole.prestador.apiValue, if (acceptedTerms) 'terms': true},
       );
 
   Future<UserModel> me() => _api.get(

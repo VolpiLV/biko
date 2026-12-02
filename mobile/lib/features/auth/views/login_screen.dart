@@ -12,6 +12,7 @@ import '../../../shared/widgets/error_banner.dart';
 import '../viewmodels/login_view_model.dart';
 import '../viewmodels/session_view_model.dart';
 import 'auth_widgets.dart';
+import 'terms_of_service.dart';
 
 /// Login (telas "Usua 1" e "Prest 1" do Figma). Entra com e-mail ou telefone.
 class LoginScreen extends StatefulWidget {
@@ -59,7 +60,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _google() {
     FocusScope.of(context).unfocus();
-    return context.read<LoginViewModel>().google(provider: _provider);
+    // Primeira vez com esta conta Google (conta nova): mostra os Termos de Serviço.
+    return context.read<LoginViewModel>().google(
+          provider: _provider,
+          confirmTerms: () async => mounted && await showTermsSheet(context),
+        );
   }
 
   @override

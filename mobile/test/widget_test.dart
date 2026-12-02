@@ -73,6 +73,12 @@ void main() {
       expect(h.service.lastLoginEmail, isNull);
     });
 
+    testWidgets('o login não mostra os Termos de Serviço (só a criação de conta)', (tester) async {
+      await tester.pumpWidget(_Harness().login());
+      expect(find.text('Termos de Serviço'), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
+    });
+
     testWidgets('credencial inválida mostra a mensagem do servidor', (tester) async {
       final h = _Harness()
         ..service.loginError = const AppException(
@@ -165,12 +171,41 @@ void main() {
       await tester.enterText(fields.at(1), 'cliente@biko.com');
       await tester.enterText(fields.at(3), 'Senha1234');
       await tester.enterText(fields.at(4), 'Senha1234');
+      await tester.ensureVisible(find.byType(Checkbox));
+      await tester.tap(find.byType(Checkbox));
       final submit = find.widgetWithText(FilledButton, 'Criar conta');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(find.text('E-mail já cadastrado.'), findsOneWidget);
       expect(find.text('Este e-mail já está cadastrado.'), findsOneWidget);
+    });
+
+    testWidgets('mostra os Termos de Serviço e não cria a conta sem marcar a caixinha', (tester) async {
+      final h = _Harness();
+      await openRegister(tester, h);
+      expect(find.text('Termos de Serviço'), findsOneWidget);
+      expect(find.text('Pagamento não realizado ou serviço não prestado'), findsOneWidget);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Ana Souza');
+      await tester.enterText(fields.at(1), 'ana@biko.com');
+      await tester.enterText(fields.at(3), 'Senha1234');
+      await tester.enterText(fields.at(4), 'Senha1234');
+      final submit = find.widgetWithText(FilledButton, 'Criar conta');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Para criar a conta, marque que você leu e aceita os Termos de Serviço.'), findsOneWidget);
+      expect(h.service.lastRegisterTerms, isNull, reason: 'nem chegou a chamar o servidor');
+
+      await tester.ensureVisible(find.byType(Checkbox));
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(find.text('Para criar a conta, marque que você leu e aceita os Termos de Serviço.'), findsNothing);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(h.service.lastRegisterTerms, isTrue);
     });
   });
 }
