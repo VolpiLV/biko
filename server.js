@@ -24,6 +24,10 @@ const CATEGORIES = [
   { nome: 'Pintor', desc: 'Pintura interna e externa' },
   { nome: 'Limpeza', desc: 'Faxina e limpeza pós-obra' },
   { nome: 'Jardinagem', desc: 'Poda, grama e jardins' },
+  { nome: 'Barbeiro', desc: 'Corte, barba e acabamento' },
+  { nome: 'Marceneiro', desc: 'Móveis sob medida, reparos e montagem' },
+  { nome: 'Instalador de Ar-condicionado', desc: 'Instalação, limpeza e manutenção' },
+  { nome: 'Técnico de Informática', desc: 'Computadores, notebooks, redes e formatação' },
 ];
 const CATEGORY_NAMES = CATEGORIES.map((c) => c.nome);
 

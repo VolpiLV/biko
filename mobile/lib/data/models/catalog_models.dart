@@ -26,6 +26,10 @@ class CategoryModel {
         'Pintor' => Icons.format_paint_outlined,
         'Limpeza' => Icons.cleaning_services_outlined,
         'Jardinagem' => Icons.yard_outlined,
+        'Barbeiro' => Icons.content_cut,
+        'Marceneiro' => Icons.carpenter_outlined,
+        'Instalador de Ar-condicionado' => Icons.ac_unit,
+        'Técnico de Informática' => Icons.computer_outlined,
         _ => Icons.handyman_outlined,
       };
 }
@@ -46,6 +50,10 @@ class CategoryStyle {
     CategoryStyle('Pintor', 'Pintura', '🎨', Color(0xFFF3E8FF)),
     CategoryStyle('Limpeza', 'Limpeza', '🧹', Color(0xFFE3F7EC)),
     CategoryStyle('Jardinagem', 'Jardim', '🌿', Color(0xFFE3F7EC)),
+    CategoryStyle('Barbeiro', 'Barbearia', '💈', Color(0xFFF3E8FF)),
+    CategoryStyle('Marceneiro', 'Marcenaria', '🪚', Color(0xFFFFF1E6)),
+    CategoryStyle('Instalador de Ar-condicionado', 'Ar-condicionado', '❄️', Color(0xFFE7F1FF)),
+    CategoryStyle('Técnico de Informática', 'Informática', '💻', Color(0xFFE7F1FF)),
   ];
 
   static String emojiOf(String category) =>

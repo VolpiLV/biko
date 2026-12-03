@@ -89,6 +89,7 @@ class ProviderProfileViewModel extends BaseViewModel {
 
   static const List<String> _allCategories = [
     'Telhado & Reparador', 'Encanador', 'Eletricista', 'Pintor', 'Limpeza', 'Jardinagem',
+    'Barbeiro', 'Marceneiro', 'Instalador de Ar-condicionado', 'Técnico de Informática',
   ];
 }
 

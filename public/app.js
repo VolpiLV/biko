@@ -119,6 +119,10 @@ const CATS = [
   { nome: 'Pintor', chip: 'Pintura', icon: '🎨', bg: '#f3e8ff' },
   { nome: 'Limpeza', chip: 'Limpeza', icon: '🧹', bg: '#e3f7ec' },
   { nome: 'Jardinagem', chip: 'Jardim', icon: '🌿', bg: '#e3f7ec' },
+  { nome: 'Barbeiro', chip: 'Barbearia', icon: '💈', bg: '#f3e8ff' },
+  { nome: 'Marceneiro', chip: 'Marcenaria', icon: '🪚', bg: '#fff1e6' },
+  { nome: 'Instalador de Ar-condicionado', chip: 'Ar-condicionado', icon: '❄️', bg: '#e7f1ff' },
+  { nome: 'Técnico de Informática', chip: 'Informática', icon: '💻', bg: '#e7f1ff' },
 ];
 const CAT_ICON = Object.fromEntries(CATS.map((c) => [c.nome, c.icon]));
 const ACTION_LABEL = { confirmar: 'Aceitar pedido', recusar: 'Recusar', atrasar: 'Avisar atraso / imprevisto', iniciar: 'Cheguei ao local / Iniciar', estender: 'Preciso de mais tempo', concluir: 'Concluir serviço', cancelar: 'Cancelar pedido' };
@@ -685,7 +689,7 @@ screen('home', {
         <button class="btn white" id="promo">Encontrar Mão de Obra</button><svg class="deco" viewBox="0 0 24 24" fill="#fff">${P.hammer}</svg></div>
       ${avisos ? `<div class="section"><h3>Avisos</h3></div>${avisos}` : ''}
       <div class="section"><h3>Categorias Populares</h3><button class="link" id="all">Ver todas</button></div>
-      <div class="chips"><button class="chip ${!sel ? 'on' : ''}" data-hcat="">Todos</button>${CATS.slice(0, 5).map((c) => `<button class="chip ${sel === c.nome ? 'on' : ''}" data-hcat="${esc(c.nome)}">${c.chip}</button>`).join('')}</div>
+      <div class="chips"><button class="chip ${!sel ? 'on' : ''}" data-hcat="">Todos</button>${CATS.map((c) => `<button class="chip ${sel === c.nome ? 'on' : ''}" data-hcat="${esc(c.nome)}">${c.chip}</button>`).join('')}</div>
       <div style="height:14px"></div>
       ${list.map((c) => `<div class="card cat-row" data-cat="${esc(c.nome)}"><div class="ci" style="background:${c.bg}">${c.icon}</div><div class="info"><b>${esc(c.nome)}</b><small>${esc((counts[c.nome] || {}).desc || '')}</small></div><div class="chev">${ic('chev')}</div></div>`).join('')}`;
   },

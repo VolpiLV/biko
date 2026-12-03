@@ -1334,6 +1334,17 @@ async function t(name, fn) {
   pms.close();
   ms.close();
 
+  // ---------- CATEGORIAS NOVAS ----------
+  await t('categorias: barbeiro, marceneiro, ar-condicionado e informática existem e aceitam serviços', async () => {
+    const nomes = (await cliente('GET', '/api/categories')).data.categories.map((c) => c.nome);
+    for (const n of ['Barbeiro', 'Marceneiro', 'Instalador de Ar-condicionado', 'Técnico de Informática']) assert.ok(nomes.includes(n), n);
+    const r = await prest('POST', '/api/services', { ...goodService, title: 'Formatação de notebook', category: 'Técnico de Informática', duration_min: 120 });
+    assert.strictEqual(r.status, 201);
+    assert.strictEqual(r.data.service.category, 'Técnico de Informática');
+    assert.strictEqual((await prest('PATCH', '/api/me/profissional', { categories: ['Encanador', 'Eletricista', 'Barbeiro', 'Marceneiro'] })).status, 200);
+    assert.strictEqual((await prest('PATCH', '/api/me/profissional', { categories: ['Encanador', 'Eletricista'] })).status, 200);
+  });
+
   // ---------- DENÚNCIA ----------
   await t('denúncia: contato do Biko e períodos aproximados', async () => {
     const r = await cliente('GET', '/api/denuncias/contato');

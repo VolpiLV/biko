@@ -81,7 +81,7 @@ class _ClientHomeTabState extends State<ClientHomeTab> {
         ChipRow(
           children: [
             BikoChip(label: 'Todos', selected: _chip.isEmpty, onTap: () => setState(() => _chip = '')),
-            for (final s in CategoryStyle.all.take(5))
+            for (final s in CategoryStyle.all)
               BikoChip(label: s.chip, selected: _chip == s.name, onTap: () => setState(() => _chip = s.name)),
           ],
         ),
