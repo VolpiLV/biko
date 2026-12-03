@@ -12,16 +12,21 @@ import '../../../shared/widgets/state_views.dart';
 import '../../home/app_navigator.dart';
 import '../viewmodels/notifications_view_model.dart';
 
-/// Abre o histórico de notificações. Tocar numa notificação abre o pedido dela.
+/// Abre o histórico de notificações. Tocar numa notificação abre o pedido dela
+/// (ou a conversa, quando é "Nova mensagem").
 Future<void> showNotificationsSheet(BuildContext context) async {
   final vm = context.read<NotificationsViewModel>();
   unawaited(vm.load());
-  final orderId = await showAppSheet<int>(
+  final tapped = await showAppSheet<AppNotification>(
     context,
     (_) => ChangeNotifierProvider.value(value: vm, child: const _NotificationsList()),
   );
-  if (orderId == null || !context.mounted) return;
-  await openOrder(context, orderId);
+  if (tapped == null || !context.mounted) return;
+  if (tapped.orderId case final id?) {
+    await openOrder(context, id);
+  } else if (tapped.chatUserId case final userId?) {
+    await openChat(context, userId);
+  }
   await vm.refreshCount();
 }
 
@@ -41,6 +46,7 @@ IconData notificationIcon(String action) => switch (action) {
   'proposta' => Icons.handshake_outlined,
   'proposta_aceita' => Icons.handshake,
   'proposta_recusada' => Icons.money_off,
+  'mensagem' => Icons.chat_bubble_outline,
   _ => Icons.notifications_outlined,
 };
 
@@ -77,7 +83,7 @@ class _NotificationsList extends StatelessWidget {
               notification: n,
               onTap: () {
                 vm.markRead(n);
-                if (n.orderId case final id?) Navigator.of(context).pop(id);
+                if (n.orderId != null || n.chatUserId != null) Navigator.of(context).pop(n);
               },
             ),
         ],

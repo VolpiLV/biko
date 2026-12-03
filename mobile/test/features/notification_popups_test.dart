@@ -148,6 +148,19 @@ void main() {
       expect(t.orderId, isNull);
     });
 
+    test('"Nova mensagem": leva quem mandou (abre a conversa), pelo pop-up local e pelo push', () {
+      final t = NotificationTap.fromPayload(NotificationTap.payloadOf(15, null, 7));
+      expect(t.orderId, isNull);
+      expect(t.chatUserId, 7);
+      expect(NotificationTap.fromPayload('15:42').chatUserId, isNull, reason: 'payload antigo continua valendo');
+      final d = NotificationTap.fromData({'notificacao_id': '9', 'pedido_id': '', 'conversa_com': '7', 'acao': 'mensagem'});
+      expect(d.orderId, isNull);
+      expect(d.chatUserId, 7);
+      final n = AppNotification.fromJson({'id': 3, 'acao': 'mensagem', 'titulo': 'Nova mensagem', 'mensagem': 'Você tem uma nova mensagem de Maria.', 'pedido_id': null, 'conversa_com': 7, 'lida': false});
+      expect(n.chatUserId, 7);
+      expect(n.copyWith(read: true).chatUserId, 7);
+    });
+
     test('payload vazio ou estranho não quebra', () {
       expect(NotificationTap.fromPayload(null).orderId, isNull);
       expect(NotificationTap.fromPayload('lixo').notificationId, isNull);

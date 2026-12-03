@@ -134,6 +134,28 @@ const evento = (acao, extra = {}) => ({
     await pausa();
     respostaFalsa = null;
   });
+  await t('mensagem do chat: avisa a outra pessoa (sem o texto), não repete e abrir a conversa marca como lida', async () => {
+    await call('POST', '/dispositivos', { usuario_id: 3, token: TOK('carlos2') });
+    enviados.length = 0;
+    const msg = { acao: 'mensagem', mensagem_id: 501, cliente_id: 2, prestador_id: 3, ator_id: 2, ator_nome: 'Joãozinho Marceneiro', ator_papel: 'cliente' };
+    assert.strictEqual((await call('POST', '/eventos', { ...msg, mensagem_id: 0 })).status, 400);
+    assert.strictEqual((await call('POST', '/eventos', msg)).data.criadas, 1);
+    assert.strictEqual((await call('POST', '/eventos', msg)).data.criadas, 0, 'mesma mensagem não duplica');
+    await esperarPush(1);
+    assert.strictEqual(enviados[0].notification.title, 'Nova mensagem');
+    assert.strictEqual(enviados[0].notification.body, 'Você tem uma nova mensagem de Joãozinho Marceneiro.');
+    assert.strictEqual(enviados[0].data.conversa_com, '2');
+    assert.strictEqual(enviados[0].data.pedido_id, '');
+    const lista = (await call('GET', '/usuarios/3/notificacoes')).data.notificacoes;
+    assert.strictEqual(lista[0].conversa_com, 2);
+    const semNome = (await call('POST', '/eventos', { ...msg, mensagem_id: 502, ator_nome: null, ator_id: 3, ator_papel: 'prestador' })).data;
+    assert.strictEqual(semNome.criadas, 1);
+    assert.strictEqual((await call('GET', '/usuarios/2/notificacoes')).data.notificacoes[0].mensagem, 'Você tem uma nova mensagem do prestador.');
+    const r = await call('POST', '/usuarios/3/conversas/2/lidas', {});
+    assert.strictEqual(r.data.marcadas, 1);
+    assert.ok(!(await call('GET', '/usuarios/3/notificacoes')).data.notificacoes.some((n) => n.acao === 'mensagem' && !n.lida));
+    await call('POST', '/dispositivos/remover', { token: TOK('carlos2') });
+  });
   await t('dispositivo: remover desliga o push daquele aparelho', async () => {
     await call('POST', '/dispositivos/remover', { token: TOK('novo') });
     assert.deepStrictEqual(await server.push.doUsuario(3), []);

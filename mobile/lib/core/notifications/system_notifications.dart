@@ -15,25 +15,30 @@ abstract interface class SystemNotifier {
   Future<void> show(AppNotification n);
 }
 
-/// Toque num pop-up: qual notificação foi e qual pedido abrir (cada um pode faltar).
+/// Toque num pop-up: qual notificação foi e o que abrir: o pedido ou a conversa
+/// (com [chatUserId], em "Nova mensagem"). Cada um pode faltar.
 class NotificationTap {
-  const NotificationTap({this.notificationId, this.orderId});
+  const NotificationTap({this.notificationId, this.orderId, this.chatUserId});
 
   final int? notificationId;
   final int? orderId;
+  final int? chatUserId;
 
-  /// Formato do payload dos pop-ups locais: "<id da notificação>:<id do pedido>".
-  static String payloadOf(int notificationId, int? orderId) => '$notificationId:${orderId ?? ''}';
+  /// Formato do payload dos pop-ups locais: "<id da notificação>:<id do pedido>:<id de quem mandou a mensagem>".
+  static String payloadOf(int notificationId, int? orderId, [int? chatUserId]) =>
+      '$notificationId:${orderId ?? ''}:${chatUserId ?? ''}';
 
   static NotificationTap fromPayload(String? payload) {
     final parts = (payload ?? '').split(':');
-    return NotificationTap(notificationId: int.tryParse(parts.first), orderId: parts.length > 1 ? int.tryParse(parts[1]) : null);
+    int? at(int i) => parts.length > i ? int.tryParse(parts[i]) : null;
+    return NotificationTap(notificationId: at(0), orderId: at(1), chatUserId: at(2));
   }
 
   /// Dados do push do Firebase (montados pelo microsserviço em notificacoes/push.js).
   static NotificationTap fromData(Map<String, dynamic> data) => NotificationTap(
     notificationId: int.tryParse(data['notificacao_id']?.toString() ?? ''),
     orderId: int.tryParse(data['pedido_id']?.toString() ?? ''),
+    chatUserId: int.tryParse(data['conversa_com']?.toString() ?? ''),
   );
 }
 
@@ -117,7 +122,7 @@ class PushNotifications implements SystemNotifier {
         final tap = NotificationTap.fromData(m.data);
         final id = tap.notificationId;
         if (n == null || id == null) return;
-        unawaited(_showRaw(id, n.title ?? 'Biko', n.body ?? '', tap.orderId));
+        unawaited(_showRaw(id, n.title ?? 'Biko', n.body ?? '', tap.orderId, tap.chatUserId));
       });
       // Toque no push com o app em segundo plano / fechado.
       FirebaseMessaging.onMessageOpenedApp.listen((m) => _tap(NotificationTap.fromData(m.data)));
@@ -159,16 +164,16 @@ class PushNotifications implements SystemNotifier {
   }
 
   @override
-  Future<void> show(AppNotification n) => _showRaw(n.id, n.title, n.message, n.orderId);
+  Future<void> show(AppNotification n) => _showRaw(n.id, n.title, n.message, n.orderId, n.chatUserId);
 
-  Future<void> _showRaw(int id, String title, String body, int? orderId) async {
+  Future<void> _showRaw(int id, String title, String body, int? orderId, [int? chatUserId]) async {
     if (!_ready) return;
     try {
       await _local.show(
         id: 0,
         title: title,
         body: body,
-        payload: NotificationTap.payloadOf(id, orderId),
+        payload: NotificationTap.payloadOf(id, orderId, chatUserId),
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             channelId,

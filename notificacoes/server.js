@@ -32,6 +32,8 @@ const ACOES = {
   proposta:          { titulo: 'Proposta de valor', para: 'outros', texto: (e) => `${e.ator_nome || 'Alguém'} enviou uma proposta para "${e.pedido.servico}": ${e.nota || ''}`.trim() },
   proposta_aceita:   { titulo: 'Proposta aceita',   para: 'outros', texto: (e) => `${e.ator_nome || 'Alguém'} aceitou a proposta de "${e.pedido.servico}". ${e.nota || ''}`.trim() },
   proposta_recusada: { titulo: 'Proposta recusada', para: 'outros', texto: (e) => `${e.ator_nome || 'Alguém'} recusou a proposta de "${e.pedido.servico}". ${e.nota || ''}`.trim() },
+  // mensagem no chat: avisa SEM mostrar o texto, só quem mandou
+  mensagem: { titulo: 'Nova mensagem', para: 'outros', texto: (e) => `Você tem uma nova mensagem ${e.ator_nome ? `de ${e.ator_nome}` : e.ator_papel === 'prestador' ? 'do prestador' : 'do cliente'}.` },
 };
 const dataBR = (d) => String(d || '').split('-').reverse().join('/');
 // o texto da nota já vem montado pela API; aqui só aproveitamos o motivo quando existe
@@ -69,7 +71,7 @@ function checkKey(req) {
   const want = Buffer.from(SERVICE_KEY);
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) fail(401, 'Chave de serviço inválida.');
 }
-const view = (n) => ({ id: n.id, acao: n.acao, titulo: n.titulo, mensagem: n.mensagem, pedido_id: n.pedido_id, lida: !!n.lida });
+const view = (n) => ({ id: n.id, acao: n.acao, titulo: n.titulo, mensagem: n.mensagem, pedido_id: n.pedido_id, conversa_com: n.conversa_com || null, lida: !!n.lida });
 const doUsuario = (uid) => N.where('usuario_id', '==', uid);
 const naoLidas = async (uid) => (await N.where('usuario_id', '==', uid, 'lida', '==', 0)).length;
 
@@ -87,8 +89,15 @@ route('GET', '/saude', () => [200, { ok: true, servico: 'notificacoes' }]);
 // A API principal publica um evento de pedido. Resposta 200 = "recebi", mesmo que ninguém precise ser avisado.
 route('POST', '/eventos', async (ctx) => {
   const e = ctx.body;
-  if (!Number.isInteger(e.evento_id) || e.evento_id < 1) fail(400, 'evento_id inválido.');
-  if (!e.pedido || !Number.isInteger(e.pedido.id)) fail(400, 'pedido inválido.');
+  // Mensagem do chat não tem pedido: a chave dela é o id da mensagem (mensagem_id).
+  const chat = e.acao === 'mensagem';
+  if (chat) {
+    if (!Number.isInteger(e.mensagem_id) || e.mensagem_id < 1) fail(400, 'mensagem_id inválido.');
+    if (!Number.isInteger(e.ator_id) || e.ator_id < 1) fail(400, 'ator_id inválido.');
+  } else {
+    if (!Number.isInteger(e.evento_id) || e.evento_id < 1) fail(400, 'evento_id inválido.');
+    if (!e.pedido || !Number.isInteger(e.pedido.id)) fail(400, 'pedido inválido.');
+  }
   const regra = ACOES[e.acao];
   if (!regra) return [200, { criadas: 0, ignorado: `ação "${e.acao}" não gera notificação` }];
   const texto = regra.texto(e).slice(0, 400);
@@ -96,8 +105,13 @@ route('POST', '/eventos', async (ctx) => {
   const novas = await exclusivo(async () => {
     const lista = [];
     for (const uid of destinatarios(e, regra)) {
-      if (await N.first('evento_id', '==', e.evento_id, 'usuario_id', '==', uid)) continue;
-      const n = { evento_id: e.evento_id, usuario_id: uid, acao: e.acao, titulo: regra.titulo, mensagem: texto, pedido_id: e.pedido.id, lida: 0, criada_em: now() };
+      const repetida = chat
+        ? await N.first('mensagem_id', '==', e.mensagem_id, 'usuario_id', '==', uid)
+        : await N.first('evento_id', '==', e.evento_id, 'usuario_id', '==', uid);
+      if (repetida) continue;
+      const n = chat
+        ? { mensagem_id: e.mensagem_id, conversa_com: e.ator_id, usuario_id: uid, acao: e.acao, titulo: regra.titulo, mensagem: texto, pedido_id: null, lida: 0, criada_em: now() }
+        : { evento_id: e.evento_id, usuario_id: uid, acao: e.acao, titulo: regra.titulo, mensagem: texto, pedido_id: e.pedido.id, lida: 0, criada_em: now() };
       n.id = await N.insert(n);
       lista.push(n);
     }
@@ -129,6 +143,14 @@ route('POST', '/usuarios/:uid/notificacoes/:id/lida', async (ctx) => {
   if (!n || n.usuario_id !== uid) fail(404, 'Notificação não encontrada.');
   if (!n.lida) await N.update(id, { lida: 1 });
   return [200, { ok: true, nao_lidas: await naoLidas(uid) }];
+});
+
+// Abriu a conversa com :outro: os avisos de "Nova mensagem" dessa pessoa ficam lidos.
+route('POST', '/usuarios/:uid/conversas/:outro/lidas', async (ctx) => {
+  const uid = Number(ctx.params.uid), outro = Number(ctx.params.outro);
+  const abertas = (await N.where('usuario_id', '==', uid, 'lida', '==', 0)).filter((n) => n.acao === 'mensagem' && n.conversa_com === outro);
+  await Promise.all(abertas.map((n) => N.update(n.id, { lida: 1 })));
+  return [200, { ok: true, marcadas: abertas.length, nao_lidas: await naoLidas(uid) }];
 });
 
 route('POST', '/usuarios/:uid/notificacoes/lidas', async (ctx) => {

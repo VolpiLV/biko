@@ -10,6 +10,7 @@ class AppNotification {
     required this.message,
     required this.read,
     this.orderId,
+    this.chatUserId,
   });
 
   final int id;
@@ -19,6 +20,9 @@ class AppNotification {
   final String title;
   final String message;
   final int? orderId;
+
+  /// "Nova mensagem": id de quem mandou (tocar abre a conversa com essa pessoa).
+  final int? chatUserId;
   final bool read;
 
   AppNotification copyWith({bool? read}) => AppNotification(
@@ -27,6 +31,7 @@ class AppNotification {
         title: title,
         message: message,
         orderId: orderId,
+        chatUserId: chatUserId,
         read: read ?? this.read,
       );
 
@@ -36,6 +41,7 @@ class AppNotification {
         title: readString(json, 'titulo'),
         message: readString(json, 'mensagem'),
         orderId: readNumOrNull(json, 'pedido_id')?.round(),
+        chatUserId: readNumOrNull(json, 'conversa_com')?.round(),
         read: readBool(json, 'lida'),
       );
 }

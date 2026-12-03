@@ -56,8 +56,6 @@ class _LoginScreenState extends State<LoginScreen> {
     await context.read<LoginViewModel>().submit(email: _emailController.text, password: _passwordController.text);
   }
 
-  void _apple() => showAppSnackBar(context, 'Entrar com Apple ainda não está disponível. Use o Google, e-mail ou telefone.');
-
   Future<void> _google() {
     FocusScope.of(context).unfocus();
     // Primeira vez com esta conta Google (conta nova): mostra os Termos de Serviço.
@@ -109,15 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 22),
             BikoButton(label: p ? 'Entrar na Conta' : 'Entrar', trailingIcon: Icons.arrow_forward, loading: vm.loading, onPressed: _submit),
             const OrDivider('OU CONTINUE COM'),
-            if (p) ...[
-              SocialButton(label: 'Entrar com Google', google: true, onPressed: vm.loading ? null : _google),
-              const SizedBox(height: 12),
-              SocialButton(label: 'Entrar com Apple', google: false, onPressed: vm.loading ? null : _apple),
-            ] else
-              ButtonPair(
-                left: SocialButton(label: 'Google', google: true, onPressed: vm.loading ? null : _google),
-                right: SocialButton(label: 'Apple', google: false, onPressed: vm.loading ? null : _apple),
-              ),
+            GoogleButton(label: 'Entrar com Google', onPressed: vm.loading ? null : _google),
           ],
         ),
       ),

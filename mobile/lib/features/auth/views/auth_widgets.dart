@@ -147,17 +147,15 @@ class OrDivider extends StatelessWidget {
   }
 }
 
-/// Botão "Google" (entra de verdade) e "Apple" (ainda só avisa). null = desabilitado.
-class SocialButton extends StatelessWidget {
-  const SocialButton({super.key, required this.label, required this.google, required this.onPressed});
+/// Botão "Entrar com Google". null = desabilitado. (Sem "Entrar com Apple": o app não vai para a App Store.)
+class GoogleButton extends StatelessWidget {
+  const GoogleButton({super.key, required this.label, required this.onPressed});
 
   final String label;
-  final bool google;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.bikoColors;
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton(
@@ -165,10 +163,7 @@ class SocialButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (google)
-              const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.w800, fontSize: 18))
-            else
-              Icon(Icons.apple, color: c.ink, size: 22),
+            const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.w800, fontSize: 18)),
             const SizedBox(width: 8),
             Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
           ],

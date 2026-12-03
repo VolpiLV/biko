@@ -172,7 +172,6 @@ const P = {
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   google: '<path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4" stroke="none"/><path d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853" stroke="none"/><path d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.1a10 10 0 0 0 0 9z" fill="#FBBC05" stroke="none"/><path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z" fill="#EA4335" stroke="none"/>',
-  apple: '<path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8s-1.8-.8-3-.8A4.5 4.5 0 0 0 4.7 9.6c-1.6 2.8-.4 6.9 1.1 9.1.8 1.1 1.7 2.3 2.8 2.3 1.1-.1 1.6-.7 2.9-.7s1.7.7 2.9.7c1.2 0 2-1.1 2.7-2.2a9.6 9.6 0 0 0 1.2-2.5 3.9 3.9 0 0 1-1.9-3.7zM14.2 5.6A3.9 3.9 0 0 0 15.1 2.8a4 4 0 0 0-2.6 1.3 3.7 3.7 0 0 0-.9 2.7 3.3 3.3 0 0 0 2.6-1.2z" fill="currentColor" stroke="none"/>',
 };
 const ic = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 const LOGO = `<div class="app-logo blue">B</div>`; // logo do Biko como no Figma: quadrado azul com o "B" branco
@@ -214,9 +213,8 @@ function viewLogin() {
       <button class="btn" type="submit" style="margin-top:22px">${prest ? 'Entrar na Conta' : 'Entrar'} ${ic('arrow')}</button>
     </form>
     <div class="divider">OU CONTINUE COM</div>
-    <div class="social ${prest ? 'stack' : ''}">
-      <button type="button" class="btn outline" data-social="Google">${ic('google')} ${prest ? 'Entrar com Google' : 'Google'}</button>
-      <button type="button" class="btn outline" data-social="Apple">${ic('apple')} ${prest ? 'Entrar com Apple' : 'Apple'}</button>
+    <div class="social stack">
+      <button type="button" class="btn outline" data-social="Google">${ic('google')} Entrar com Google</button>
     </div>`;
   $app.innerHTML = prest ? `<div class="screen"><div class="auth prest">
       <div class="logo-wrap"><div class="app-logo blue">B</div></div>

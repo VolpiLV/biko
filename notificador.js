@@ -33,6 +33,17 @@ async function publicar(eventoId, orderId, acao, atorId, nota) {
   await T.outbox.insert({ payload: JSON.stringify(payload), attempts: 0, next_try_at: Date.now(), sent_at: null, last_error: null });
 }
 
+// Mensagem no chat: avisa a outra pessoa ("Você tem uma nova mensagem de Fulano"), sem o texto.
+// Vai pela mesma caixa de saída dos pedidos, então também é entregue se o microsserviço cair.
+async function publicarMensagem(mensagemId, remetente, clienteId, prestadorId) {
+  const payload = {
+    acao: 'mensagem', mensagem_id: Number(mensagemId),
+    cliente_id: clienteId, prestador_id: prestadorId,
+    ator_id: remetente.id, ator_nome: remetente.name || null, ator_papel: remetente.role,
+  };
+  await T.outbox.insert({ payload: JSON.stringify(payload), attempts: 0, next_try_at: Date.now(), sent_at: null, last_error: null });
+}
+
 // Primeira vez que o banco é usado: a caixa de saída está vazia, então os eventos dos últimos
 // 7 dias (inclusive os pedidos de exemplo) viram notificações. Assim ninguém começa com o sino vazio.
 async function preencherInicial() {
@@ -80,4 +91,4 @@ function iniciar() {
 function parar() { clearInterval(timer); timer = null; }
 const pendentes = async () => (await T.outbox.where('sent_at', '==', null)).length;
 
-module.exports = { publicar, preencherInicial, flush, chamar, iniciar, parar, pendentes, ServicoForaDoAr };
+module.exports = { publicar, publicarMensagem, preencherInicial, flush, chamar, iniciar, parar, pendentes, ServicoForaDoAr };

@@ -75,6 +75,8 @@ class _NotificationPopupsState extends State<NotificationPopups> {
     Navigator.of(context).popUntil((r) => r.isFirst);
     if (tap.orderId case final orderId?) {
       unawaited(openOrder(context, orderId));
+    } else if (tap.chatUserId case final userId?) {
+      unawaited(openChat(context, userId));
     } else {
       unawaited(showNotificationsSheet(context));
     }

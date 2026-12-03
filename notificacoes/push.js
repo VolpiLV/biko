@@ -43,7 +43,7 @@ function mensagem(n, tokens) {
   return {
     tokens,
     notification: { title: n.titulo, body: n.mensagem },
-    data: { notificacao_id: String(n.id), pedido_id: n.pedido_id ? String(n.pedido_id) : '', acao: n.acao },
+    data: { notificacao_id: String(n.id), pedido_id: n.pedido_id ? String(n.pedido_id) : '', conversa_com: n.conversa_com ? String(n.conversa_com) : '', acao: n.acao },
     android: {
       priority: 'high',
       notification: { channelId: 'biko_pedidos', tag: `notif-${n.id}`, icon: 'ic_stat_biko', color: '#0A84FF' },

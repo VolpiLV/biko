@@ -1316,6 +1316,7 @@ async function parConversa(me, otherId) {
   if (!okPair) fail(400, 'A conversa é entre cliente e prestador.');
   return { other, client_id: me.role === 'cliente' ? me.id : other.id, provider_id: me.role === 'prestador' ? me.id : other.id };
 }
+const CHAT_NOTIF_GAP_MS = 10 * 60 * 1000; // mensagens seguidas sem ler: no máximo 1 aviso a cada 10 min
 const meuLado = (me) => (me.role === 'cliente' ? 'client_id' : 'provider_id');
 
 route('GET', '/api/conversas', { auth: true, roles: ['cliente', 'prestador'] }, async (ctx) => {
@@ -1340,7 +1341,10 @@ route('GET', '/api/conversas', { auth: true, roles: ['cliente', 'prestador'] }, 
 route('GET', '/api/conversas/:id', { auth: true, roles: ['cliente', 'prestador'] }, async (ctx) => {
   const p = await parConversa(ctx.user, Number(ctx.params.id));
   const msgs = (await T.messages.where('client_id', '==', p.client_id, 'provider_id', '==', p.provider_id)).sort((a, b) => a.id - b.id);
-  for (const m of msgs) if (m.sender_id !== ctx.user.id && !m.read) await T.messages.update(m.id, { read: 1 }); // abriu = leu
+  const naoLidas = msgs.filter((m) => m.sender_id !== ctx.user.id && !m.read);
+  for (const m of naoLidas) await T.messages.update(m.id, { read: 1 }); // abriu = leu
+  // e o aviso "Nova mensagem" dessa pessoa some do sino (sem esperar: o chat não depende das notificações)
+  if (naoLidas.length) notificador.chamar('POST', `/usuarios/${ctx.user.id}/conversas/${p.other.id}/lidas`, {}).catch(() => {});
   // próximo pedido ativo entre os dois (para o atalho de agenda e o telefone depois de confirmado)
   const prox = (await T.orders.where('client_id', '==', p.client_id)).filter((o) => o.provider_id === p.provider_id && isActive(o)).sort((a, b) => a.start_ts - b.start_ts)[0];
   const phone = prox && prox.status === 'confirmado' ? p.other.phone : null;
@@ -1356,7 +1360,15 @@ route('POST', '/api/conversas/:id', { auth: true, roles: ['cliente', 'prestador'
   const text = typeof ctx.body.texto === 'string' ? ctx.body.texto.trim() : '';
   if (!text) fail(400, 'Escreva uma mensagem.', { texto: 'Escreva uma mensagem.' });
   if (text.length > 1000) fail(400, 'A mensagem pode ter no máximo 1000 caracteres.', { texto: 'Máximo de 1000 caracteres.' });
+  // Aviso para a outra pessoa só quando ela ainda não tem uma mensagem minha recente sem ler
+  // (10 mensagens seguidas = 1 notificação; depois de ler, a próxima avisa de novo).
+  const recentes = (await T.messages.where('client_id', '==', p.client_id, 'provider_id', '==', p.provider_id))
+    .some((m) => m.sender_id === ctx.user.id && !m.read && now() - m.created_at < CHAT_NOTIF_GAP_MS);
   const id = await T.messages.insert({ client_id: p.client_id, provider_id: p.provider_id, sender_id: ctx.user.id, text, read: 0, created_at: now() });
+  if (!recentes) {
+    await notificador.publicarMensagem(id, ctx.user, p.client_id, p.provider_id);
+    notificador.flush().catch(() => {}); // entrega já, sem esperar a próxima rodada
+  }
   return [201, { message: { id, text, mine: true, created_at: now() } }];
 });
 

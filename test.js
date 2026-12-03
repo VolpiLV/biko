@@ -1151,6 +1151,36 @@ async function t(name, fn) {
     assert.strictEqual((await admin('GET', '/api/conversas')).status, 403);
     assert.strictEqual((await cliente('POST', `/api/conversas/${cliente2.id}`, { texto: 'oi' })).status, 400); // cliente com cliente
   });
+  const entregar = async () => { for (let i = 0; i < 10 && (await notificador.pendentes()) > 0; i++) await notificador.flush(true); };
+  const avisosDeMensagem = async (who, de) => (await who('GET', '/api/notificacoes?limit=50')).data.notificacoes.filter((n) => n.acao === 'mensagem' && n.conversa_com === de);
+  await t('conversa: mensagem nova avisa a outra pessoa sem mostrar o texto (1 aviso para várias seguidas)', async () => {
+    await prest('GET', `/api/conversas/${mariaId}`); // tudo lido antes de começar
+    const antes = (await avisosDeMensagem(prest, mariaId)).length;
+    await cliente('POST', `/api/conversas/${carlosId}`, { texto: 'Bom dia! Tem disponibilidade dia 10?' });
+    await cliente('POST', `/api/conversas/${carlosId}`, { texto: 'É urgente.' });
+    await entregar();
+    const avisos = await avisosDeMensagem(prest, mariaId);
+    assert.strictEqual(avisos.length, antes + 1, 'duas mensagens seguidas = um aviso');
+    const n = avisos[0];
+    assert.strictEqual(n.titulo, 'Nova mensagem');
+    assert.match(n.mensagem, /^Você tem uma nova mensagem de Maria/);
+    assert.ok(!/disponibilidade|urgente/.test(n.mensagem), 'o texto da mensagem não aparece');
+    assert.strictEqual(n.pedido_id, null);
+    assert.strictEqual(n.lida, false);
+  });
+  await t('conversa: abrir o chat marca o aviso como lido; a resposta avisa o cliente', async () => {
+    await prest('GET', `/api/conversas/${mariaId}`);
+    let abertos = 1;
+    for (let i = 0; i < 20 && abertos; i++) { await new Promise((r) => setTimeout(r, 10)); abertos = (await avisosDeMensagem(prest, mariaId)).filter((n) => !n.lida).length; }
+    assert.strictEqual(abertos, 0);
+    await cliente('GET', `/api/conversas/${carlosId}`);
+    const antes = (await avisosDeMensagem(cliente, carlosId)).length;
+    await prest('POST', `/api/conversas/${mariaId}`, { texto: 'Tenho sim, às 14h.' });
+    await entregar();
+    const avisos = await avisosDeMensagem(cliente, carlosId);
+    assert.strictEqual(avisos.length, antes + 1);
+    assert.match(avisos[0].mensagem, /^Você tem uma nova mensagem de Carlos/);
+  });
   await t('avaliação: só depois de concluído, uma vez, nota 1–5; aparece na busca e no perfil', async () => {
     const o = (await book(cliente, chuveiro, D(52), '09:00')).data.order;
     assert.strictEqual((await cliente('POST', `/api/orders/${o.id}/avaliacao`, { nota: 5 })).status, 409);
