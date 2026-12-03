@@ -20,6 +20,7 @@ import '../../home/app_navigator.dart';
 import '../../payments/views/sales_tab.dart';
 import '../../settings/viewmodels/theme_view_model.dart';
 import '../viewmodels/account_view_models.dart';
+import 'report_screen.dart';
 
 /// "Minha Conta" em tela própria (cliente abre pelo topo do Início; prestador pela engrenagem do Perfil).
 class AccountScreen extends StatelessWidget {
@@ -82,6 +83,16 @@ class AccountTab extends StatelessWidget {
                   ),
                   Icon(Icons.chevron_right, color: context.bikoColors.muted),
                 ],
+              ),
+            ),
+          if (user.role != UserRole.admin)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.page, 0, AppSpacing.page, 12),
+              child: BikoButton(
+                label: 'Denúncia',
+                icon: Icons.flag_outlined,
+                style: BikoButtonStyle.light,
+                onPressed: () => pushScreen<void>(context, ReportScreen(role: user.role)),
               ),
             ),
           const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpacing.page), child: _LogoutButton()),

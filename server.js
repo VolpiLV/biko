@@ -1477,6 +1477,32 @@ route('POST', '/api/carteira/saque', { auth: true, roles: ['prestador'] }, async
   return [201, { ...out, mensagem: `Transferência de ${brl(valor)} enviada via Pix (simulação).` }];
 });
 
+// ----- Denúncias (Minha Conta) -----
+// Contato do Biko mostrado na tela de denúncia (provisório: e-mail de exemplo e telefone fictício).
+const SUPPORT = { email: 'biko@biko.com.br', telefone: '47999999999' };
+// Período aproximado: a pessoa nem sempre sabe a data exata.
+const REPORT_PERIODS = ['Hoje', 'Nesta semana', 'Na semana passada', 'Neste mês', 'No mês passado', 'Há 2 a 3 meses', 'Há mais de 3 meses', 'Não lembro'];
+route('GET', '/api/denuncias/contato', { auth: true }, () => [200, { ...SUPPORT, periodos: REPORT_PERIODS }]);
+route('POST', '/api/denuncias', { auth: true, roles: ['cliente', 'prestador'] }, async (ctx) => {
+  const txt = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const reclamacao = txt(ctx.body.reclamacao, 1000), denunciado = txt(ctx.body.denunciado, 120), periodo = txt(ctx.body.periodo, 40);
+  const errors = {};
+  if (reclamacao.length < 10) errors.reclamacao = 'Conte o que aconteceu (pelo menos 10 caracteres).';
+  if (!denunciado) errors.denunciado = ctx.user.role === 'prestador' ? 'Informe quem você quer denunciar.' : 'Informe qual foi o prestador.';
+  if (!REPORT_PERIODS.includes(periodo)) errors.periodo = 'Escolha mais ou menos quando aconteceu.';
+  if (Object.keys(errors).length) fail(400, 'Confira os campos da denúncia.', errors);
+  const id = await T.reports.insert({ user_id: ctx.user.id, user_role: ctx.user.role, reclamacao, denunciado, periodo, status: 'aberta', created_at: now() });
+  return [201, { id, mensagem: 'Denúncia enviada. A equipe do Biko vai analisar e pode entrar em contato com você.', ...SUPPORT }];
+});
+route('GET', '/api/admin/denuncias', { auth: true, roles: ['admin'] }, async () => {
+  const um = await usersById();
+  const list = (await T.reports.all()).sort((a, b) => b.created_at - a.created_at);
+  return [200, { denuncias: list.map((r) => {
+    const u = um.get(r.user_id) || {};
+    return { ...r, user_name: u.name || '—', user_email: u.email || '' };
+  }) }];
+});
+
 // ---------- arquivos estáticos ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 function serveStatic(req, res, pathname) {

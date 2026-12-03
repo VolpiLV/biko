@@ -20,6 +20,14 @@ Future<void> callPhone(BuildContext context, String phone) async {
   if (context.mounted) showAppSnackBar(context, 'Telefone: $phone');
 }
 
+/// E-mail: abre o app de e-mail com o destinatário (e assunto). Sem app de e-mail, copia o endereço.
+Future<void> sendEmail(BuildContext context, String email, {String? subject}) async {
+  final uri = Uri(scheme: 'mailto', path: email, query: subject == null ? null : 'subject=${Uri.encodeComponent(subject)}');
+  if (await _launch(uri)) return;
+  await Clipboard.setData(ClipboardData(text: email));
+  if (context.mounted) showAppSnackBar(context, 'E-mail copiado: $email');
+}
+
 Future<bool> _launch(Uri uri) async {
   try {
     return await launchUrl(uri, mode: LaunchMode.externalApplication);

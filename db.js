@@ -20,6 +20,7 @@ const T = {
   reviews: colecao('reviews'),          // avaliação do cliente depois do serviço concluído
   portfolio: colecao('portfolio'),      // fotos de trabalhos do prestador
   withdrawals: colecao('withdrawals'),  // saques da carteira do prestador (simulados)
+  reports: colecao('reports'),          // denúncias feitas em Minha Conta (cliente ou prestador)
 };
 
 // ---- hash de senha (scrypt + salt aleatório) ----

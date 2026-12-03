@@ -18,6 +18,7 @@ import 'data/remote/order_service.dart';
 import 'data/remote/payment_service.dart';
 import 'data/remote/profile_service.dart';
 import 'data/remote/provider_service.dart';
+import 'data/remote/report_service.dart';
 import 'data/repositories/auth_repository.dart';
 import 'features/auth/viewmodels/session_view_model.dart';
 import 'features/settings/viewmodels/theme_view_model.dart';
@@ -48,6 +49,7 @@ Future<void> main() async {
         // telas do Figma: conversas, perfil profissional, portfólio e carteira
         Provider<ChatService>.value(value: ChatService(api)),
         Provider<ProviderService>.value(value: ProviderService(api)),
+        Provider<ReportService>.value(value: ReportService(api)),
         // microsserviços (a API principal repassa as chamadas)
         Provider<NotificationService>.value(value: NotificationService(api)),
         Provider<PaymentService>.value(value: PaymentService(api)),

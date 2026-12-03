@@ -1304,6 +1304,32 @@ async function t(name, fn) {
   pms.close();
   ms.close();
 
+  // ---------- DENÚNCIA ----------
+  await t('denúncia: contato do Biko e períodos aproximados', async () => {
+    const r = await cliente('GET', '/api/denuncias/contato');
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.email, 'biko@biko.com.br');
+    assert.strictEqual(r.data.telefone, '47999999999');
+    assert.ok(r.data.periodos.includes('Não lembro'));
+  });
+  await t('denúncia: cliente e prestador enviam, campos obrigatórios conferidos', async () => {
+    const bad = await cliente('POST', '/api/denuncias', { reclamacao: 'curto', denunciado: '', periodo: '12/03/2026' });
+    assert.strictEqual(bad.status, 400);
+    assert.deepStrictEqual(Object.keys(bad.data.fields).sort(), ['denunciado', 'periodo', 'reclamacao']);
+    const ok = await cliente('POST', '/api/denuncias', { reclamacao: 'Recebeu o pagamento e não apareceu.', denunciado: 'João Encanador', periodo: 'No mês passado' });
+    assert.strictEqual(ok.status, 201);
+    assert.strictEqual(ok.data.email, 'biko@biko.com.br');
+    assert.strictEqual((await prest('POST', '/api/denuncias', { reclamacao: 'Cliente foi agressivo no atendimento.', denunciado: 'Maria', periodo: 'Nesta semana' })).status, 201);
+    assert.strictEqual((await admin('POST', '/api/denuncias', { reclamacao: 'xxxxxxxxxxxx', denunciado: 'x', periodo: 'Hoje' })).status, 403);
+  });
+  await t('denúncia: só o admin vê a lista', async () => {
+    assert.strictEqual((await cliente('GET', '/api/admin/denuncias')).status, 403);
+    const r = await admin('GET', '/api/admin/denuncias');
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.data.denuncias.length >= 2);
+    assert.ok(r.data.denuncias.some((d) => d.denunciado === 'João Encanador' && d.periodo === 'No mês passado' && d.user_role === 'cliente'));
+  });
+
   // ---------- ENTRAR COM GOOGLE ----------
   const mobile = async (body) => {
     const res = await fetch(base + '/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' }, body: JSON.stringify(body) });
