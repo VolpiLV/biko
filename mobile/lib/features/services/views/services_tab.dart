@@ -78,8 +78,15 @@ class _ServicesTabState extends State<ServicesTab> {
                         ),
                         Text.rich(
                           TextSpan(children: [
-                            TextSpan(text: '${s.category} · ${Fmt.duration(s.durationMin)} · '),
-                            TextSpan(text: Fmt.brl(s.price), style: TextStyle(fontWeight: FontWeight.w700, color: c.ink)),
+                            TextSpan(text: '${s.category} · ${Fmt.duration(s.durationMin)}'),
+                          ]),
+                          style: TextStyle(color: c.muted, fontSize: 12.5),
+                        ),
+                        Text.rich(
+                          TextSpan(children: [
+                            const TextSpan(text: 'Você recebe '),
+                            TextSpan(text: Fmt.brl(s.providerValue), style: TextStyle(fontWeight: FontWeight.w700, color: c.ink)),
+                            TextSpan(text: ' · cliente vê ${Fmt.brl(s.price)}'),
                           ]),
                           style: TextStyle(color: c.muted, fontSize: 12.5),
                         ),
@@ -135,7 +142,7 @@ class _ServiceFormState extends State<_ServiceForm> {
   late final _title = TextEditingController(text: _vm.editing?.title);
   late final _description = TextEditingController(text: _vm.editing?.description);
   late final _price = TextEditingController(
-    text: _vm.editing == null ? '' : _vm.editing!.price.toStringAsFixed(2).replaceAll('.', ','),
+    text: _vm.editing == null ? '' : _vm.editing!.providerValue.toStringAsFixed(2).replaceAll('.', ','),
   );
   late String _category = _vm.editing?.category ??
       (widget.categories.isNotEmpty ? widget.categories.first.name : '');
@@ -221,11 +228,11 @@ class _ServiceFormState extends State<_ServiceForm> {
                   controller: _price,
                   enabled: enabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Preço', prefixText: 'R\$ ', hintText: '120,00'),
+                  decoration: const InputDecoration(labelText: 'Seu valor', prefixText: 'R\$ ', hintText: '120,00'),
                   onChanged: (_) => vm.clearFieldError('price'),
                   validator: (v) {
                     final p = Fmt.parseMoney(v ?? '');
-                    if (p == null || p <= 0 || p > 100000) return 'Informe um preço entre R\$ 0,01 e R\$ 100.000.';
+                    if (p == null || p <= 0 || p > 100000) return 'Informe um valor entre R\$ 0,01 e R\$ 100.000.';
                     return vm.fieldError('price');
                   },
                 ),
@@ -243,6 +250,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               ),
             ],
           ),
+          AppFeeNotice(controller: _price),
           if (!vm.isNew)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -257,4 +265,57 @@ class _ServiceFormState extends State<_ServiceForm> {
       ),
     );
   }
+}
+
+/// Aviso da taxa de uso do app no cadastro do serviço: explica os 10% e mostra a conta
+/// (você recebe / taxa do app / o cliente vê) enquanto o prestador digita o valor.
+class AppFeeNotice extends StatelessWidget {
+  const AppFeeNotice({super.key, required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.bikoColors;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final v = Fmt.parseMoney(value.text);
+        final ok = v != null && v > 0 && v <= 100000;
+        return NoticeBox(
+          tone: NoticeTone.info,
+          margin: const EdgeInsets.only(top: AppSpacing.sm),
+          leading: Icon(Icons.info_outline, color: c.blue, size: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Taxa de uso do aplicativo: ${AppFee.percent}%', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink)),
+              const SizedBox(height: 4),
+              Text(
+                'Informe acima o valor que você quer receber pelo serviço. '
+                'O Biko soma ${AppFee.percent}% deste valor como taxa de uso do aplicativo, '
+                'e o cliente vê o preço já com a taxa. Você recebe o valor que informou.',
+              ),
+              if (ok) ...[
+                const SizedBox(height: 8),
+                _line('Você recebe', Fmt.brl(v), c.ink),
+                _line('Taxa do app (${AppFee.percent}%)', '+ ${Fmt.brl(AppFee.feeOn(v))}', c.muted),
+                _line('O cliente vê', Fmt.brl(AppFee.clientPrice(v)), c.blue),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _line(String label, String amount, Color color) => Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Row(
+          children: [
+            Expanded(child: Text(label)),
+            Text(amount, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+          ],
+        ),
+      );
 }

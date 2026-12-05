@@ -106,7 +106,10 @@ route('POST', '/cobrancas', async (ctx) => {
 
     // Taxa de Proteção (cobrada do cliente, fica com o Biko) + 10% sobre o valor do serviço
     const protecao = Number.isInteger(b.taxa_protecao_centavos) && b.taxa_protecao_centavos >= 0 && b.taxa_protecao_centavos < b.valor_centavos ? b.taxa_protecao_centavos : 0;
-    const taxa = Math.round((b.valor_centavos - protecao) * TAXA_PLATAFORMA) + protecao;
+    // A API manda a taxa do app já calculada (10% somados ao valor do prestador); sem ela, 10% do valor.
+    const servico = b.valor_centavos - protecao;
+    const taxaApp = Number.isInteger(b.taxa_app_centavos) && b.taxa_app_centavos >= 0 && b.taxa_app_centavos <= servico ? b.taxa_app_centavos : Math.round(servico * TAXA_PLATAFORMA);
+    const taxa = taxaApp + protecao;
     const base = {
       codigo: codigo(), pedido_id: b.pedido_id, descricao: String(b.descricao || 'Serviço Biko').slice(0, 120),
       pagador_id: b.pagador_id, pagador_nome: b.pagador_nome || null, recebedor_id: b.recebedor_id, recebedor_nome: b.recebedor_nome || null,

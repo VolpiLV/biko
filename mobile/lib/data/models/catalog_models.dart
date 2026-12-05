@@ -76,6 +76,7 @@ class ServiceModel {
     required this.active,
     this.providerPhotoUrl,
     this.realStats,
+    this.providerPrice,
     this.providerSpecialty,
     this.providerVerified = false,
     this.providerRating,
@@ -113,9 +114,16 @@ class ServiceModel {
   final String title;
   final String category;
   final String description;
+  /// Preço que o cliente vê e paga (já com a taxa de uso do app).
   final double price;
+
+  /// Valor que o prestador cadastrou (o que ele recebe). Vem nos serviços do próprio prestador.
+  final double? providerPrice;
   final int durationMin;
   final bool active;
+
+  /// O que o prestador recebe por este serviço (sem a taxa do app).
+  double get providerValue => providerPrice ?? AppFee.providerShare(price);
 
   /// Só vem em /api/services/mine: tempo real medido nos atendimentos concluídos.
   final ServiceRealStats? realStats;
@@ -129,6 +137,7 @@ class ServiceModel {
         category: readString(json, 'category'),
         description: readStringOrNull(json, 'description') ?? '',
         price: readNum(json, 'price'),
+        providerPrice: readNumOrNull(json, 'provider_price'),
         durationMin: readInt(json, 'duration_min'),
         active: readBool(json, 'active'),
         realStats: json['real_stats'] is Map<String, dynamic>
@@ -175,6 +184,27 @@ class ServiceRealStats {
       );
 }
 
+/// Taxa de uso do aplicativo: 10% somados EM CIMA do valor que o prestador cadastra.
+/// Ex.: o prestador quer receber R$ 100 -> o cliente vê R$ 110 -> R$ 10 ficam com o Biko.
+/// (A mesma conta do servidor: `comTaxa` / `parteDoPrestador` em db.js.)
+abstract final class AppFee {
+  static const int percent = 10;
+
+  static int _cents(double v) => (v * 100).round();
+
+  /// Taxa do app sobre o valor do prestador.
+  static double feeOn(double providerValue) => (_cents(providerValue) * percent / 100).round() / 100;
+
+  /// Preço que o cliente vê para um valor de prestador.
+  static double clientPrice(double providerValue) {
+    final c = _cents(providerValue);
+    return (c + (c * percent / 100).round()) / 100;
+  }
+
+  /// Parte do prestador num preço pago pelo cliente.
+  static double providerShare(double clientPrice) => (_cents(clientPrice) * 100 / (100 + percent)).round() / 100;
+}
+
 /// Dados enviados ao criar/editar um serviço.
 class ServiceInput {
   const ServiceInput({
@@ -189,6 +219,8 @@ class ServiceInput {
   final String title;
   final String category;
   final String description;
+
+  /// Valor que o prestador quer receber (o servidor soma a taxa do app).
   final double price;
   final int durationMin;
 

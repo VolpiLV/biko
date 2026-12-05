@@ -1543,7 +1543,7 @@ screen('myservices', {
     await loadCategories();
     state.myServices = (await api('GET', '/api/services/mine')).services;
     return `${topbar('Meus Serviços')}<div class="pad" style="margin:8px 0 14px"><button class="btn" id="newService">${ic('plus')} Novo serviço</button></div>
-      ${state.myServices.length ? state.myServices.map((s) => `<div class="card"><div class="row-between"><div><b style="color:var(--ink)">${CAT_ICON[s.category] || '🛠️'} ${esc(s.title)}</b><div class="small muted">${esc(s.category)} · ${fmtDur(s.duration_min)} · <b style="color:var(--ink)">${brl(s.price)}</b></div>${realStatsHtml(s)}</div>
+      ${state.myServices.length ? state.myServices.map((s) => `<div class="card"><div class="row-between"><div><b style="color:var(--ink)">${CAT_ICON[s.category] || '🛠️'} ${esc(s.title)}</b><div class="small muted">${esc(s.category)} · ${fmtDur(s.duration_min)}</div><div class="small muted">Você recebe <b style="color:var(--ink)">${brl(s.provider_price ?? s.price)}</b> · cliente vê ${brl(s.price)}</div>${realStatsHtml(s)}</div>
         <div style="text-align:right"><span class="pill ${s.active ? 'green' : 'gray'}">${s.active ? 'Ativo' : 'Inativo'}</span><br><button class="link" data-editsvc="${s.id}" style="margin-top:8px">Editar</button></div></div></div>`).join('')
         : '<div class="empty">Você ainda não cadastrou serviços.<br>Cadastre um para aparecer na busca dos clientes.</div>'}`;
   },
@@ -1552,6 +1552,7 @@ screen('myservices', {
     $app.querySelectorAll('[data-editsvc]').forEach((b) => (b.onclick = () => serviceModal(state.myServices.find((s) => s.id === Number(b.dataset.editsvc)))));
   },
 });
+const TAXA_APP_PCT = 10; // taxa de uso do app somada ao valor do prestador (a mesma do servidor, db.js)
 function serviceModal(s) {
   const isNew = !s;
   const durations = [30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480];
@@ -1560,12 +1561,19 @@ function serviceModal(s) {
       <label class="lbl">Título</label><input name="title" maxlength="80" value="${esc(s?.title)}" placeholder="Ex.: Troca de torneira"><div class="field-error" data-err="title"></div>
       <label class="lbl">Categoria</label><select name="category">${state.categories.map((c) => `<option value="${esc(c.nome)}" ${(s?.category || '') === c.nome ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select><div class="field-error" data-err="category"></div>
       <label class="lbl">Descrição</label><textarea name="description" rows="3" maxlength="300">${esc(s?.description)}</textarea><div class="field-error" data-err="description"></div>
-      <div class="two"><div><label class="lbl">Preço (R$)</label><input name="price" type="number" inputmode="decimal" min="0" step="0.01" value="${s ? s.price : ''}"><div class="field-error" data-err="price"></div></div>
+      <div class="two"><div><label class="lbl">Seu valor (R$)</label><input name="price" type="number" inputmode="decimal" min="0" step="0.01" value="${s ? (s.provider_price ?? s.price) : ''}"><div class="field-error" data-err="price"></div></div>
         <div><label class="lbl">Duração</label><select name="duration_min">${durations.map((d) => `<option value="${d}" ${(s?.duration_min || 60) === d ? 'selected' : ''}>${fmtDur(d)}</option>`).join('')}</select></div></div>
+      <div class="notice" style="margin:10px 0 0;background:#eff6ff;border-color:#dbeafe">ℹ️<div><b>Taxa de uso do aplicativo: ${TAXA_APP_PCT}%</b><br>Informe o valor que você quer receber pelo serviço. O Biko soma ${TAXA_APP_PCT}% deste valor como taxa de uso do aplicativo, e o cliente vê o preço já com a taxa. Você recebe o valor que informou.<div id="sfConta" class="small" style="margin-top:6px"></div></div></div>
       ${isNew ? '' : `<div class="switch-row"><div><b style="font-size:14px">Serviço ativo</b><div class="small muted">Inativos não aparecem na busca</div></div><label class="toggle"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}><span></span></label></div>`}
       <div class="actions"><button type="button" class="btn light" data-close>Cancelar</button><button type="submit" class="btn">Salvar</button></div>
     </form>`);
   const f = ov.el.querySelector('#sf');
+  const conta = () => {
+    const v = Math.round(Number(f.price.value) * 100);
+    const taxa = Math.round(v * TAXA_APP_PCT / 100);
+    ov.el.querySelector('#sfConta').innerHTML = v > 0 ? `Você recebe <b>${brl(v / 100)}</b> · taxa do app <b>+ ${brl(taxa / 100)}</b> · o cliente vê <b style="color:var(--blue)">${brl((v + taxa) / 100)}</b>` : '';
+  };
+  f.price.oninput = conta; conta();
   f.onsubmit = async (e) => {
     e.preventDefault();
     const body = { title: f.title.value, category: f.category.value, description: f.description.value, price: f.price.value, duration_min: Number(f.duration_min.value) };

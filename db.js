@@ -58,8 +58,8 @@ async function seed() {
   let joana = await T.users.first('email', '==', 'joana@biko.com');
   if (!joana) joana = { id: await T.users.insert(newUser('Joana Pereira', 'joana@biko.com', '(47) 99999-0004', 'Joana@123', 'prestador')) };
 
-  const svc = (provider_id, title, category, description, price_cents, duration_min) =>
-    T.services.insert({ provider_id, title, category, description, price_cents, duration_min, active: 1, created_at: new Date().toISOString() });
+  const svc = (provider_id, title, category, description, valor_cents, duration_min) =>
+    T.services.insert({ provider_id, title, category, description, price_cents: comTaxa(valor_cents), provider_price_cents: valor_cents, duration_min, active: 1, created_at: new Date().toISOString() });
   const s1 = await svc(carlos.id, 'Reparo de vazamentos', 'Encanador', 'Torneiras, canos e descargas com vazamento.', 12000, 60);
   await svc(carlos.id, 'Instalação de chuveiro elétrico', 'Eletricista', 'Instalação e troca de chuveiro, com fiação segura.', 15000, 90);
   await svc(joana.id, 'Reparo de telhado e goteiras', 'Telhado & Reparador', 'Troca de telhas e vedação de goteiras.', 28000, 180);
@@ -104,4 +104,10 @@ async function seed() {
 const pronto = seed();
 pronto.catch((e) => console.error('[firestore] não foi possível preparar o banco:', e.message));
 
-module.exports = { T, pronto, newUser, hashPassword, verifyPassword, tx: exclusivo };
+// Taxa de uso do aplicativo: 10% EM CIMA do valor que o prestador cadastra.
+// O prestador informa quanto quer receber (ex.: R$ 100); o cliente vê e paga R$ 110; R$ 10 ficam com o Biko.
+const TAXA_APP = 0.10;
+const comTaxa = (cents) => cents + Math.round(cents * TAXA_APP);          // valor do prestador -> preço para o cliente
+const parteDoPrestador = (cents) => Math.round(cents / (1 + TAXA_APP));   // preço pago pelo cliente -> o que o prestador recebe
+
+module.exports = { TAXA_APP, comTaxa, parteDoPrestador, T, pronto, newUser, hashPassword, verifyPassword, tx: exclusivo };

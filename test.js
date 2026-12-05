@@ -380,7 +380,10 @@ async function t(name, fn) {
   await t('serviços: prestador cria e lista os próprios', async () => {
     const r = await prest2.c('POST', '/api/services', goodService);
     assert.strictEqual(r.status, 201);
-    assert.strictEqual(r.data.service.price, 80);
+    // o prestador cadastra R$ 80 (o que ele recebe); o cliente vê R$ 88 (10% de taxa do app em cima)
+    assert.strictEqual(r.data.service.provider_price, 80);
+    assert.strictEqual(r.data.service.price, 88);
+    assert.strictEqual(r.data.service.app_fee, 8);
     svcId = r.data.service.id;
     assert.ok((await prest2.c('GET', '/api/services/mine')).data.services.some((s) => s.id === svcId));
     assert.strictEqual((await cliente('GET', '/api/services/mine')).status, 403);
@@ -391,7 +394,9 @@ async function t(name, fn) {
   });
   await t('serviços: edita preço e desativa/reativa (some e volta na busca)', async () => {
     const e = await prest2.c('PATCH', `/api/services/${svcId}`, { price: 95.5 });
-    assert.strictEqual(e.data.service.price, 95.5);
+    assert.strictEqual(e.data.service.provider_price, 95.5);
+    assert.strictEqual(e.data.service.price, 105.05);
+    assert.strictEqual((await prest2.c('PATCH', `/api/services/${svcId}`, { title: 'Instalação de tomadas e interruptores' })).data.service.provider_price, 95.5, 'editar outro campo não soma a taxa de novo');
     assert.strictEqual((await prest2.c('PATCH', `/api/services/${svcId}`, { price: 0 })).status, 400);
     const find = async () => (await cliente('GET', '/api/search?q=tomadas')).data.results.some((s) => s.id === svcId);
     assert.strictEqual(await find(), true);
@@ -399,6 +404,19 @@ async function t(name, fn) {
     assert.strictEqual(await find(), false);
     await prest2.c('PATCH', `/api/services/${svcId}`, { active: true });
     assert.strictEqual(await find(), true);
+  });
+
+  await t('taxa do app: 10% em cima do valor do prestador; busca e perfil mostram o preço com a taxa', async () => {
+    const info = (await anon('GET', '/api/taxa-app')).data;
+    assert.strictEqual(info.percentual, 10);
+    assert.match(info.texto, /10%/);
+    const r = await prest2.c('POST', '/api/services', { ...goodService, title: 'Troca de disjuntor', price: 100 });
+    assert.strictEqual(r.data.service.price, 110);
+    const busca = (await cliente('GET', '/api/search?q=disjuntor')).data.results.find((s) => s.id === r.data.service.id);
+    assert.strictEqual(busca.price, 110);
+    const mine = (await prest2.c('GET', '/api/services/mine')).data.services.find((s) => s.id === r.data.service.id);
+    assert.deepStrictEqual([mine.provider_price, mine.app_fee, mine.price], [100, 10, 110]);
+    await prest2.c('PATCH', `/api/services/${r.data.service.id}`, { active: false });
   });
 
   // =====================================================================
@@ -494,7 +512,7 @@ async function t(name, fn) {
     assert.strictEqual(r.status, 201);
     o1 = r.data.order;
     assert.strictEqual(o1.status, 'pendente');
-    assert.strictEqual(o1.price, 120);
+    assert.strictEqual(o1.price, 132); // R$ 120 do prestador + 10% do app
     assert.strictEqual(o1.end_time, '11:00');
     assert.strictEqual(o1.provider.name, 'Carlos Silva');
     const h = (await cliente('GET', `/api/orders/${o1.id}`)).data.order.history;
@@ -576,7 +594,8 @@ async function t(name, fn) {
     assert.ok(old, 'pedido de demonstração já passado');
     assert.ok(old.actions.includes('concluir'));
     assert.strictEqual((await prest('POST', `/api/orders/${old.id}/status`, { action: 'concluir' })).data.order.status, 'concluido');
-    assert.strictEqual((await prest('GET', '/api/prestador/painel')).data.resumo.ganhosMes, before + old.price);
+    // ganhos do prestador = o preço pago sem os 10% do app
+    assert.strictEqual((await prest('GET', '/api/prestador/painel')).data.resumo.ganhosMes, Math.round((before + old.price / 1.1) * 100) / 100);
     for (const action of ['confirmar', 'recusar', 'cancelar', 'concluir']) {
       assert.strictEqual((await prest('POST', `/api/orders/${old.id}/status`, { action, reason: 'teste ok' })).status, 409, action);
     }
@@ -647,7 +666,7 @@ async function t(name, fn) {
   });
   await t('preço do pedido fica congelado mesmo se o prestador mudar o preço depois', async () => {
     await prest('PATCH', `/api/services/${vaza.id}`, { price: 999 });
-    assert.strictEqual((await cliente('GET', `/api/orders/${o1.id}`)).data.order.price, 120);
+    assert.strictEqual((await cliente('GET', `/api/orders/${o1.id}`)).data.order.price, 132);
     await prest('PATCH', `/api/services/${vaza.id}`, { price: 120 });
   });
   await t('painel do prestador mostra pedidos novos reais e próximos agendamentos', async () => {
@@ -1063,7 +1082,7 @@ async function t(name, fn) {
   await t('pagamento: já ao agendar (pendente); prestador não paga; fora do ar -> 503', async () => {
     oP = (await book(cliente, vaza, D(48), '09:00')).data.order;
     assert.strictEqual(oP.can_pay, true);
-    assert.strictEqual(oP.total, 125); // R$ 120 + R$ 5 de Taxa de Proteção Biko
+    assert.strictEqual(oP.total, 137); // R$ 132 (R$ 120 do prestador + 10% do app) + R$ 5 de Taxa de Proteção Biko
     await prest('POST', `/api/orders/${oP.id}/status`, { action: 'confirmar' });
     assert.strictEqual((await cliente('GET', `/api/orders/${oP.id}`)).data.order.can_pay, true);
     assert.strictEqual((await prest('GET', `/api/orders/${oP.id}`)).data.order.can_pay, false);
@@ -1095,9 +1114,9 @@ async function t(name, fn) {
     assert.strictEqual(c.data.order.payment.status, 'pago');
     assert.ok(/^BKP-/.test(c.data.order.payment.code));
     assert.strictEqual(c.data.order.can_pay, false);
-    assert.strictEqual(c.data.cobranca.valor, 125);
-    assert.strictEqual(c.data.cobranca.taxa, 17); // R$ 5 de proteção + 10% de R$ 120
-    assert.strictEqual(c.data.cobranca.liquido, 108);
+    assert.strictEqual(c.data.cobranca.valor, 137);
+    assert.strictEqual(c.data.cobranca.taxa, 17); // R$ 5 de proteção + R$ 12 (10% somados aos R$ 120 do prestador)
+    assert.strictEqual(c.data.cobranca.liquido, 120); // o prestador recebe exatamente o que cadastrou
   });
   await t('pagamento: pagar de novo -> 409; histórico do pedido mostra "pago"', async () => {
     assert.strictEqual((await cliente('POST', `/api/orders/${oP.id}/pagamento`, { metodo: 'pix' })).status, 409);
@@ -1112,7 +1131,7 @@ async function t(name, fn) {
   await t('vendas: prestador vê o que vendeu com taxa; cliente vê o que pagou; outro cliente não vê', async () => {
     const pv = (await prest('GET', '/api/pagamentos')).data;
     assert.ok(pv.cobrancas.some((c) => c.pedido_id === oP.id && c.status === 'aprovado'));
-    assert.ok(pv.resumo.vendas >= 1 && pv.resumo.liquido >= 108);
+    assert.ok(pv.resumo.vendas >= 1 && pv.resumo.liquido >= 120);
     assert.ok((await cliente('GET', '/api/pagamentos')).data.cobrancas.some((c) => c.pedido_id === oP.id));
     assert.ok(!(await cliente2.c('GET', '/api/pagamentos')).data.cobrancas.some((c) => c.pedido_id === oP.id));
     assert.ok((await admin('GET', '/api/pagamentos')).data.total >= 2);
@@ -1262,7 +1281,7 @@ async function t(name, fn) {
   const nego = (who, id, body) => who('POST', `/api/orders/${id}/negociacao`, body);
   await t('negociar: proposta no agendamento valida valor e descrição', async () => {
     const bad = async (proposta) => (await book(cliente, vaza, D(55), '09:00', { proposta })).data.fields || {};
-    assert.ok((await bad({ valor: '120', descricao: 'Só a torneira' })).valor, 'igual ao anúncio não é proposta');
+    assert.ok((await bad({ valor: '132', descricao: 'Só a torneira' })).valor, 'igual ao anúncio não é proposta');
     assert.ok((await bad({ valor: '5', descricao: 'Só a torneira' })).valor, 'mínimo R$ 10');
     assert.ok((await bad({ valor: 'abc', descricao: 'Só a torneira' })).valor);
     assert.ok((await bad({ valor: '1.200', descricao: 'Só a torneira' })).valor, '"1.200" é mil e duzentos (maior que o anúncio)');
@@ -1273,8 +1292,8 @@ async function t(name, fn) {
     const r = await book(cliente, vaza, D(55), '09:00', { proposta: { valor: '80,50', descricao: 'Só trocar o sifão da pia' } });
     assert.strictEqual(r.status, 201, r.data.error);
     oNego = r.data.order;
-    assert.strictEqual(oNego.price, 120);
-    assert.strictEqual(oNego.list_price, 120);
+    assert.strictEqual(oNego.price, 132);
+    assert.strictEqual(oNego.list_price, 132);
     assert.deepStrictEqual(oNego.negotiation, { status: 'aguardando_prestador', offer: 80.5, by: 'cliente', description: 'Só trocar o sifão da pia', your_turn: false, can_counter: true });
     assert.strictEqual(oNego.can_pay, false);
     assert.strictEqual((await cliente('POST', `/api/orders/${oNego.id}/pagamento`, { metodo: 'pix' })).status, 409);
@@ -1288,7 +1307,7 @@ async function t(name, fn) {
   });
   await t('negociar: contraproposta precisa ficar entre a proposta e o anúncio; cliente aceita -> valor fechado e confirmado', async () => {
     assert.strictEqual((await nego(prest, oNego.id, { acao: 'contrapropor', valor: '70' })).status, 400, 'menor que a proposta do cliente');
-    assert.strictEqual((await nego(prest, oNego.id, { acao: 'contrapropor', valor: '130' })).status, 400, 'maior que o anúncio');
+    assert.strictEqual((await nego(prest, oNego.id, { acao: 'contrapropor', valor: '140' })).status, 400, 'maior que o anúncio');
     const c = await nego(prest, oNego.id, { acao: 'contrapropor', valor: '100', descricao: 'Inclui a peça' });
     assert.strictEqual(c.status, 200, c.data.error);
     assert.strictEqual(c.data.order.negotiation.status, 'aguardando_cliente');
@@ -1297,7 +1316,7 @@ async function t(name, fn) {
     assert.strictEqual(a.status, 200, a.data.error);
     assert.strictEqual(a.data.order.status, 'confirmado');
     assert.strictEqual(a.data.order.price, 100);
-    assert.strictEqual(a.data.order.list_price, 120);
+    assert.strictEqual(a.data.order.list_price, 132);
     assert.strictEqual(a.data.order.total, 105);
     assert.strictEqual(a.data.order.negotiation.status, 'aceita');
     assert.strictEqual(a.data.order.can_pay, true);

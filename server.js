@@ -3,7 +3,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { T, pronto, newUser, hashPassword, verifyPassword, tx } = require('./db');
+const { TAXA_APP, comTaxa, parteDoPrestador, T, pronto, newUser, hashPassword, verifyPassword, tx } = require('./db');
 const { modoFirestore } = require('./firebase');
 const { chamarServico, ServicoForaDoAr } = require('./servicos');
 const notificador = require('./notificador'); // ponte com o microsserviço de notificações (pasta notificacoes/)
@@ -380,7 +380,7 @@ route('GET', '/api/prestador/painel', { auth: true, roles: ['prestador', 'admin'
   const d = new Date(); const monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   const mine = await T.orders.where('provider_id', '==', id);
   const novos = mine.filter((o) => o.status === 'pendente').length;
-  const ganhos = mine.filter((o) => o.status === 'concluido' && o.completed_ts >= monthStart).reduce((s, o) => s + o.price_cents, 0);
+  const ganhos = mine.filter((o) => o.status === 'concluido' && o.completed_ts >= monthStart).reduce((s, o) => s + parteDoPrestador(o.price_cents), 0);
   const wk = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime(); // segunda-feira
   const feitosSemana = mine.filter((o) => o.status === 'concluido' && o.completed_ts >= wk);
   const um = await usersById();
@@ -388,7 +388,7 @@ route('GET', '/api/prestador/painel', { auth: true, roles: ['prestador', 'admin'
   const pendentes = mine.filter((o) => o.status === 'pendente').sort((a, b) => a.start_ts - b.start_ts).map((o) => orderView(withPeople(o, um), ctx.user));
   const r = (await ratingsByProvider()).get(id);
   return [200, {
-    resumo: { pedidosNovos: novos, avaliacao: r ? r.avg : null, avaliacoes: r ? r.count : 0, ganhosMes: ganhos / 100, ganhosSemana: feitosSemana.reduce((s, o) => s + o.price_cents, 0) / 100, servicosSemana: feitosSemana.length },
+    resumo: { pedidosNovos: novos, avaliacao: r ? r.avg : null, avaliacoes: r ? r.count : 0, ganhosMes: ganhos / 100, ganhosSemana: feitosSemana.reduce((s, o) => s + parteDoPrestador(o.price_cents), 0) / 100, servicosSemana: feitosSemana.length },
     proximos, pendentes, mensagem: 'Aqui o prestador acompanha pedidos e ganhos.',
   }];
 });
@@ -558,10 +558,13 @@ route('GET', '/api/photo/:id', { auth: true }, async (ctx) => {
 const serviceView = (r) => ({
   id: r.id, provider_id: r.provider_id, provider_name: r.provider_name, provider_photo_url: photoUrl(r.provider_id, r.provider_photo_v),
   title: r.title, category: r.category, description: r.description,
-  price: r.price_cents / 100, duration_min: r.duration_min, active: !!r.active,
+  // price = o que o cliente paga (já com os 10% do app); provider_price = o que o prestador cadastrou e recebe
+  price: r.price_cents / 100, provider_price: valorDoPrestador(r) / 100, app_fee: (r.price_cents - valorDoPrestador(r)) / 100,
+  duration_min: r.duration_min, active: !!r.active,
   provider_specialty: r.provider_specialty || null, provider_verified: !!r.provider_verified, provider_online: r.provider_online !== false,
   provider_rating: r.provider_rating ?? null, provider_reviews: r.provider_reviews || 0, provider_city: r.provider_city || null,
 });
+function valorDoPrestador(s) { return s.provider_price_cents ?? parteDoPrestador(s.price_cents); }
 async function serviceRow(id) {
   const s = await T.services.get(id);
   if (!s) return undefined;
@@ -575,13 +578,17 @@ function validateService(b) {
   if (!CATEGORY_NAMES.includes(b.category)) e.category = 'Escolha uma categoria válida.';
   if (b.description !== undefined && b.description !== null && (typeof b.description !== 'string' || b.description.length > 300)) e.description = 'A descrição pode ter no máximo 300 caracteres.';
   const price = Number(b.price);
-  if (b.price === '' || b.price === null || b.price === undefined || !Number.isFinite(price) || price <= 0 || price > 100000) e.price = 'Informe um preço entre R$ 0,01 e R$ 100.000.';
+  if (b.price === '' || b.price === null || b.price === undefined || !Number.isFinite(price) || price <= 0 || price > 100000) e.price = 'Informe um valor entre R$ 0,01 e R$ 100.000.';
   const dur = Number(b.duration_min);
   if (!Number.isInteger(dur) || dur < 30 || dur > 480 || dur % 15 !== 0) e.duration_min = 'A duração deve ser de 30 a 480 minutos, em múltiplos de 15.';
   return e;
 }
 
+// O prestador manda em "price" o valor que ELE quer receber; o preço do anúncio ganha os 10% do app.
+const precosDoServico = (price) => { const v = Math.round(Number(price) * 100); return { price_cents: comTaxa(v), provider_price_cents: v }; };
+
 route('GET', '/api/categories', { auth: true }, async () => [200, { categories: await categoryList() }]);
+route('GET', '/api/taxa-app', {}, async () => [200, { percentual: TAXA_APP * 100, texto: `O Biko soma ${TAXA_APP * 100}% ao valor que você cadastrar, como taxa de uso do aplicativo. Você recebe o valor que informou; o cliente vê o valor com a taxa.` }]);
 
 route('GET', '/api/services/mine', { auth: true, roles: ['prestador'] }, async (ctx) => {
   const um = new Map([[ctx.user.id, ctx.user]]);
@@ -598,7 +605,7 @@ route('POST', '/api/services', { auth: true, roles: ['prestador'] }, async (ctx)
   if (Object.keys(errors).length) fail(400, 'Dados inválidos.', errors);
   const id = await T.services.insert({
     provider_id: ctx.user.id, title: b.title.trim(), category: b.category, description: String(b.description || '').trim(),
-    price_cents: Math.round(Number(b.price) * 100), duration_min: Number(b.duration_min), active: 1, created_at: new Date().toISOString(),
+    ...precosDoServico(b.price), duration_min: Number(b.duration_min), active: 1, created_at: new Date().toISOString(),
   });
   return [201, { service: serviceView(await serviceRow(id)) }];
 });
@@ -613,7 +620,7 @@ route('PATCH', '/api/services/:id', { auth: true, roles: ['prestador'] }, async 
     title: b.title !== undefined ? b.title : s.title,
     category: b.category !== undefined ? b.category : s.category,
     description: b.description !== undefined ? b.description : s.description,
-    price: b.price !== undefined ? b.price : s.price_cents / 100,
+    price: b.price !== undefined ? b.price : valorDoPrestador(s) / 100,
     duration_min: b.duration_min !== undefined ? b.duration_min : s.duration_min,
   };
   const errors = validateService(next);
@@ -621,7 +628,7 @@ route('PATCH', '/api/services/:id', { auth: true, roles: ['prestador'] }, async 
   const active = b.active !== undefined ? (b.active ? 1 : 0) : s.active;
   await T.services.update(id, {
     title: next.title.trim(), category: next.category, description: String(next.description || '').trim(),
-    price_cents: Math.round(Number(next.price) * 100), duration_min: Number(next.duration_min), active,
+    ...precosDoServico(next.price), duration_min: Number(next.duration_min), active,
   });
   return [200, { service: serviceView(await serviceRow(id)) }];
 });
@@ -1239,6 +1246,7 @@ route('POST', '/api/orders/:id/pagamento', { auth: true, roles: ['cliente'] }, a
   }
   const { cobranca } = await pag('POST', '/cobrancas', {
     pedido_id: o.id, descricao: o.service_title, valor_centavos: o.price_cents + PROTECAO_CENTS, taxa_protecao_centavos: PROTECAO_CENTS,
+    taxa_app_centavos: o.price_cents - parteDoPrestador(o.price_cents), // os 10% somados ao valor do prestador
     pagador_id: o.client_id, pagador_nome: o.client_name, recebedor_id: o.provider_id, recebedor_nome: o.provider_name,
     metodo, cartao: card,
   });
