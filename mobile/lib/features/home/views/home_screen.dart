@@ -15,6 +15,7 @@ import '../../../data/remote/provider_service.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../account/views/account_tab.dart';
 import '../../admin/viewmodels/users_view_model.dart';
+import '../../admin/views/admin_chats.dart';
 import '../../admin/views/admin_home_tab.dart';
 import '../../admin/views/users_tab.dart';
 import '../../auth/viewmodels/session_view_model.dart';
@@ -91,7 +92,7 @@ class _HomeShell extends StatelessWidget {
       UserRole.admin => const AdminHomeTab(),
     },
     AppTab.search => const SearchTab(),
-    AppTab.chats => const ChatsTab(),
+    AppTab.chats => role == UserRole.admin ? const AdminChatsTab() : const ChatsTab(),
     AppTab.agenda => const ClientAgendaTab(),
     AppTab.providerAgenda => const ProviderAgendaTab(),
     AppTab.wallet => const WalletTab(),

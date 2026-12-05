@@ -207,6 +207,8 @@ class _ResultCard extends StatelessWidget {
                         ],
                       ),
                       Text(s.providerSpecialty ?? s.category, style: TextStyle(color: c.muted, fontSize: 13.5)),
+                      if (s.providerCity case final city?)
+                        Text('📍 $city', style: TextStyle(color: c.muted, fontSize: 12.5)),
                       const SizedBox(height: 4),
                       RatingLine(rating: s.providerRating, count: s.providerReviews),
                     ],

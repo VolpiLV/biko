@@ -27,7 +27,7 @@ enum AppTab {
   static List<AppTab> forRole(UserRole role) => switch (role) {
         UserRole.cliente => const [home, search, chats, agenda],
         UserRole.prestador => const [home, providerAgenda, chats, wallet, profile],
-        UserRole.admin => const [home, users, orders, sales, account],
+        UserRole.admin => const [home, users, orders, chats, sales, account],
       };
 }
 

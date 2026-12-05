@@ -28,6 +28,7 @@ const CATEGORIES = [
   { nome: 'Marceneiro', desc: 'Móveis sob medida, reparos e montagem' },
   { nome: 'Instalador de Ar-condicionado', desc: 'Instalação, limpeza e manutenção' },
   { nome: 'Técnico de Informática', desc: 'Computadores, notebooks, redes e formatação' },
+  { nome: 'Pedreiro', desc: 'Alvenaria, reboco, pisos e pequenas reformas' },
 ];
 const CATEGORY_NAMES = CATEGORIES.map((c) => c.nome);
 
@@ -179,13 +180,17 @@ function withProvider(s, um, rm) {
   const r = rm ? rm.get(s.provider_id) : null;
   return {
     ...s, provider_name: u.name, provider_photo_v: u.photo_v || 0, u_active: u.active, u_role: u.role,
-    provider_specialty: u.specialty || null, provider_verified: !!u.cpf, provider_online: u.online !== 0,
+    provider_specialty: u.specialty || null, provider_verified: !!u.cpf, provider_online: u.online !== 0, provider_city: u.city || null,
     provider_categories: u.categories || null, provider_rating: r ? r.avg : null, provider_reviews: r ? r.count : 0,
   };
 }
 // Média das avaliações de cada prestador: Map(id -> { avg, count })
 async function ratingsByProvider() {
   const m = new Map();
+  // Nota e quantidade de avaliações que o prestador já trazia (cadastro importado): entram na média.
+  for (const u of await T.users.where('role', '==', 'prestador')) {
+    if (u.base_reviews > 0 && u.base_rating > 0) m.set(u.id, { sum: u.base_rating * u.base_reviews, count: u.base_reviews });
+  }
   for (const r of await T.reviews.all()) {
     const a = m.get(r.provider_id) || { sum: 0, count: 0 };
     a.sum += r.stars; a.count++; m.set(r.provider_id, a);
@@ -555,7 +560,7 @@ const serviceView = (r) => ({
   title: r.title, category: r.category, description: r.description,
   price: r.price_cents / 100, duration_min: r.duration_min, active: !!r.active,
   provider_specialty: r.provider_specialty || null, provider_verified: !!r.provider_verified, provider_online: r.provider_online !== false,
-  provider_rating: r.provider_rating ?? null, provider_reviews: r.provider_reviews || 0,
+  provider_rating: r.provider_rating ?? null, provider_reviews: r.provider_reviews || 0, provider_city: r.provider_city || null,
 });
 async function serviceRow(id) {
   const s = await T.services.get(id);
@@ -1311,6 +1316,9 @@ route('POST', '/api/auth/verificar-profissional', {}, (ctx) => {
 
 // ----- Conversas (chat entre cliente e prestador) -----
 const otherView = (u) => ({ id: u.id, name: u.name, role: u.role, photo_url: photoUrl(u.id, u.photo_v), specialty: u.specialty || null, online: u.role === 'prestador' ? u.online !== 0 : true });
+// Cidade, anos de experiência e apresentação do prestador (perfil e busca)
+const experienceYears = (u) => (Number.isInteger(u.experience_since) ? Math.max(0, new Date().getFullYear() - u.experience_since) : null);
+const providerExtras = (u) => ({ city: u.city || null, experience_years: experienceYears(u), about: u.about || null });
 // Uma conversa é sempre entre um cliente e um prestador (o admin só observa pelos pedidos)
 async function parConversa(me, otherId) {
   if (me.role === 'admin') fail(403, 'O admin não participa das conversas.');
@@ -1399,11 +1407,11 @@ async function perfilPublico(u) {
   const reviews = (await T.reviews.where('provider_id', '==', u.id)).sort((a, b) => b.id - a.id).slice(0, 5);
   const um = await usersById();
   return {
-    ...otherView(u), verified: !!u.cpf, visit_price: u.visit_price_cents ? u.visit_price_cents / 100 : null, categories: u.categories || null,
+    ...otherView(u), ...providerExtras(u), verified: !!u.cpf, visit_price: u.visit_price_cents ? u.visit_price_cents / 100 : null, categories: u.categories || null,
     rating: r ? r.avg : null, reviews_count: r ? r.count : 0,
     reviews: reviews.map((x) => ({ stars: x.stars, comment: x.comment, client_name: (um.get(x.client_id) || {}).name || 'Cliente' })),
     services: services.map((s) => ({ id: s.id, title: s.title, category: s.category, price: s.price_cents / 100, duration_min: s.duration_min })),
-    portfolio: fotos.map((f) => ({ id: f.id, url: `/api/portfolio/${f.id}/foto` })),
+    portfolio: fotos.map((f) => ({ id: f.id, url: `/api/portfolio/${f.id}/foto`, atividade: f.atividade || null, credito: f.credito || null })),
   };
 }
 route('GET', '/api/prestadores/:id', { auth: true }, async (ctx) => {
@@ -1444,9 +1452,12 @@ route('POST', '/api/me/portfolio', { auth: true, roles: ['prestador'], bodyLimit
   if (buf.length > MAX_PHOTO_BYTES) fail(413, 'A foto deve ter no máximo 200 KB.');
   const real = sniffImage(buf);
   if (!real) fail(400, 'O arquivo enviado não é uma imagem válida.');
+  // Qual serviço aparece na foto (opcional): o perfil agrupa as fotos por atividade
+  const atividade = typeof ctx.body.atividade === 'string' ? ctx.body.atividade.trim() : '';
+  if (atividade.length > 60) fail(400, 'A atividade pode ter no máximo 60 caracteres.', { atividade: 'Máximo de 60 caracteres.' });
   if ((await T.portfolio.where('provider_id', '==', ctx.user.id)).length >= 6) fail(409, 'O portfólio aceita até 6 fotos. Remova uma para adicionar outra.');
-  const id = await T.portfolio.insert({ provider_id: ctx.user.id, mime: real, data: buf, created_at: now() });
-  return [201, { foto: { id, url: `/api/portfolio/${id}/foto` } }];
+  const id = await T.portfolio.insert({ provider_id: ctx.user.id, mime: real, data: buf, atividade: atividade || null, created_at: now() });
+  return [201, { foto: { id, url: `/api/portfolio/${id}/foto`, atividade: atividade || null } }];
 });
 route('DELETE', '/api/me/portfolio/:id', { auth: true, roles: ['prestador'] }, async (ctx) => {
   const f = await T.portfolio.get(Number(ctx.params.id));
@@ -1517,6 +1528,48 @@ route('GET', '/api/admin/denuncias', { auth: true, roles: ['admin'] }, async () 
     const u = um.get(r.user_id) || {};
     return { ...r, user_name: u.name || '—', user_email: u.email || '' };
   }) }];
+});
+
+// ----- Admin: histórico das conversas (só leitura; não marca nada como lido) -----
+// Lista os prestadores que já conversaram com algum cliente.
+route('GET', '/api/admin/conversas', { auth: true, roles: ['admin'] }, async () => {
+  const um = await usersById();
+  const byProvider = new Map();
+  for (const m of await T.messages.all()) {
+    const c = byProvider.get(m.provider_id) || { clients: new Set(), total: 0, last: null };
+    c.clients.add(m.client_id);
+    c.total++;
+    if (!c.last || m.created_at > c.last.created_at) c.last = m;
+    byProvider.set(m.provider_id, c);
+  }
+  const list = [...byProvider.entries()].filter(([pid]) => um.get(pid)).map(([pid, c]) => ({
+    provider: otherView(um.get(pid)),
+    conversas: c.clients.size,
+    mensagens: c.total,
+    last: { text: c.last.text, created_at: c.last.created_at, from: c.last.sender_id === pid ? 'prestador' : 'cliente' },
+  })).sort((a, b) => b.last.created_at - a.last.created_at);
+  return [200, { prestadores: list }];
+});
+
+// Todas as conversas de um prestador, cada uma com as mensagens completas.
+route('GET', '/api/admin/conversas/:id', { auth: true, roles: ['admin'] }, async (ctx) => {
+  const pid = Number(ctx.params.id);
+  const provider = Number.isInteger(pid) ? await T.users.get(pid) : undefined;
+  if (!provider || provider.role !== 'prestador') fail(404, 'Prestador não encontrado.');
+  const um = await usersById();
+  const byClient = new Map();
+  for (const m of (await T.messages.where('provider_id', '==', pid)).sort((a, b) => a.id - b.id)) {
+    if (!byClient.has(m.client_id)) byClient.set(m.client_id, []);
+    byClient.get(m.client_id).push(m);
+  }
+  const conversas = [...byClient.entries()].map(([cid, msgs]) => {
+    const client = um.get(cid);
+    return {
+      client: client ? otherView(client) : { id: cid, name: 'Cliente removido', role: 'cliente', photo_url: null, specialty: null, online: true },
+      messages: msgs.map((m) => ({ id: m.id, text: m.text, from: m.sender_id === pid ? 'prestador' : 'cliente', created_at: m.created_at })),
+    };
+  }).sort((a, b) => b.messages[b.messages.length - 1].created_at - a.messages[a.messages.length - 1].created_at);
+  return [200, { provider: { ...otherView(provider), ...providerExtras(provider) }, conversas }];
 });
 
 // ---------- arquivos estáticos ----------

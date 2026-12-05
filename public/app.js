@@ -123,6 +123,7 @@ const CATS = [
   { nome: 'Marceneiro', chip: 'Marcenaria', icon: '🪚', bg: '#fff1e6' },
   { nome: 'Instalador de Ar-condicionado', chip: 'Ar-condicionado', icon: '❄️', bg: '#e7f1ff' },
   { nome: 'Técnico de Informática', chip: 'Informática', icon: '💻', bg: '#e7f1ff' },
+  { nome: 'Pedreiro', chip: 'Obras', icon: '🧱', bg: '#fff1e6' },
 ];
 const CAT_ICON = Object.fromEntries(CATS.map((c) => [c.nome, c.icon]));
 const ACTION_LABEL = { confirmar: 'Aceitar pedido', recusar: 'Recusar', atrasar: 'Avisar atraso / imprevisto', iniciar: 'Cheguei ao local / Iniciar', estender: 'Preciso de mais tempo', concluir: 'Concluir serviço', cancelar: 'Cancelar pedido' };

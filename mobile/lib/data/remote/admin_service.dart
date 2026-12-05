@@ -1,5 +1,6 @@
 import '../../core/network/api_client.dart';
 import '../../core/utils/json_reader.dart';
+import '../models/chat_models.dart';
 import '../models/dashboard_models.dart';
 import '../models/paged.dart';
 import '../models/user_model.dart';
@@ -29,6 +30,13 @@ class AdminService {
   final ApiClient _api;
 
   Future<AdminSummary> summary() => _api.get('/api/admin/resumo', AdminSummary.fromJson);
+
+  /// Prestadores que já conversaram com clientes (aba Conversas do admin).
+  Future<List<AdminProviderChats>> chatProviders() => _api.get('/api/admin/conversas', AdminProviderChats.listFromJson);
+
+  /// Todas as conversas de um prestador, com as mensagens (só leitura).
+  Future<AdminProviderHistory> providerChats(int providerId) =>
+      _api.get('/api/admin/conversas/$providerId', AdminProviderHistory.fromJson);
 
   Future<Paged<UserModel>> users(UserFilters filters, {int offset = 0}) => _api.get(
         '/api/users',

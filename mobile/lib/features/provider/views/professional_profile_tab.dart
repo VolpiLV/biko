@@ -99,7 +99,56 @@ class _ProfessionalProfileTabState extends State<ProfessionalProfileTab> {
     final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512, imageQuality: 80);
     if (file == null) return;
     final bytes = await file.readAsBytes();
-    _report(await vm.addPhoto(bytes), 'Foto adicionada ao portfólio.');
+    if (!mounted) return;
+    final activity = await _askActivity(vm.profile);
+    if (activity == null) return; // cancelou
+    _report(await vm.addPhoto(bytes, activity: activity), 'Foto adicionada ao portfólio.');
+  }
+
+  /// "Qual serviço aparece nesta foto?": o perfil separa as fotos por atividade.
+  /// Retorna '' para "sem atividade" e null se cancelou.
+  Future<String?> _askActivity(ProviderProfile? p) async {
+    final ctl = TextEditingController();
+    final known = <String>{
+      for (final f in p?.portfolio ?? const <PortfolioPhoto>[]) ?f.activity,
+    }.toList();
+    final value = await showBikoSheet<String>(
+      context,
+      (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetTitle('Qual serviço aparece nesta foto?'),
+            const SizedBox(height: 4),
+            const Text('As fotos do seu perfil ficam separadas por atividade. Use uma foto para cada tipo de serviço.'),
+            const SizedBox(height: 10),
+            if (known.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final a in known)
+                    ActionChip(label: Text(a), onPressed: () => setSheet(() => ctl.text = a)),
+                ],
+              ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ctl,
+              maxLength: 60,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(hintText: 'Ex.: Formatação, Troca de telhas, Poda'),
+            ),
+            const SizedBox(height: 12),
+            ButtonPair(
+              left: BikoButton(label: 'Cancelar', style: BikoButtonStyle.light, onPressed: () => Navigator.pop(sheet)),
+              right: BikoButton(label: 'Adicionar', onPressed: () => Navigator.pop(sheet, ctl.text.trim())),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctl.dispose();
+    return value;
   }
 
   Future<void> _removePhoto(PortfolioPhoto f) async {

@@ -126,3 +126,84 @@ class ChatThread {
         nextOrder: json['next_order'] is Map<String, dynamic> ? ChatNextOrder.fromJson(readMap(json, 'next_order')) : null,
       );
 }
+
+// ----- Admin: histórico das conversas (só leitura) -----
+
+/// Linha da aba "Conversas" do admin: um prestador e o resumo das conversas dele.
+class AdminProviderChats {
+  const AdminProviderChats({
+    required this.provider,
+    required this.conversations,
+    required this.messages,
+    required this.lastText,
+    required this.lastFromProvider,
+    required this.lastAt,
+  });
+
+  final ChatPerson provider;
+  final int conversations;
+  final int messages;
+  final String lastText;
+  final bool lastFromProvider;
+  final DateTime lastAt;
+
+  factory AdminProviderChats.fromJson(Map<String, dynamic> json) {
+    final last = readMap(json, 'last');
+    return AdminProviderChats(
+      provider: ChatPerson.fromJson(readMap(json, 'provider')),
+      conversations: readInt(json, 'conversas'),
+      messages: readInt(json, 'mensagens'),
+      lastText: readString(last, 'text'),
+      lastFromProvider: readString(last, 'from') == 'prestador',
+      lastAt: DateTime.fromMillisecondsSinceEpoch(readInt(last, 'created_at')),
+    );
+  }
+
+  static List<AdminProviderChats> listFromJson(Map<String, dynamic> json) =>
+      readList(json, 'prestadores', AdminProviderChats.fromJson);
+}
+
+/// Uma mensagem vista pelo admin: quem mandou é o prestador ou o cliente.
+class AdminChatMessage {
+  const AdminChatMessage({required this.id, required this.text, required this.fromProvider, required this.createdAt});
+
+  final int id;
+  final String text;
+  final bool fromProvider;
+  final DateTime createdAt;
+
+  factory AdminChatMessage.fromJson(Map<String, dynamic> json) => AdminChatMessage(
+        id: readInt(json, 'id'),
+        text: readString(json, 'text'),
+        fromProvider: readString(json, 'from') == 'prestador',
+        createdAt: DateTime.fromMillisecondsSinceEpoch(readInt(json, 'created_at')),
+      );
+}
+
+/// Conversa entre o prestador e um cliente (mensagens em ordem).
+class AdminConversation {
+  const AdminConversation({required this.client, required this.messages});
+
+  final ChatPerson client;
+  final List<AdminChatMessage> messages;
+
+  AdminChatMessage get last => messages.last;
+
+  factory AdminConversation.fromJson(Map<String, dynamic> json) => AdminConversation(
+        client: ChatPerson.fromJson(readMap(json, 'client')),
+        messages: readList(json, 'messages', AdminChatMessage.fromJson),
+      );
+}
+
+/// Resposta de GET /api/admin/conversas/:id.
+class AdminProviderHistory {
+  const AdminProviderHistory({required this.provider, required this.conversations});
+
+  final ChatPerson provider;
+  final List<AdminConversation> conversations;
+
+  factory AdminProviderHistory.fromJson(Map<String, dynamic> json) => AdminProviderHistory(
+        provider: ChatPerson.fromJson(readMap(json, 'provider')),
+        conversations: readList(json, 'conversas', AdminConversation.fromJson),
+      );
+}

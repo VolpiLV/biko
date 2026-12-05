@@ -10,21 +10,31 @@ class ProviderReview {
   final String? comment;
 
   factory ProviderReview.fromJson(Map<String, dynamic> json) => ProviderReview(
-        stars: readInt(json, 'stars'),
-        clientName: readStringOrNull(json, 'client_name') ?? 'Cliente',
-        comment: readStringOrNull(json, 'comment'),
-      );
+    stars: readInt(json, 'stars'),
+    clientName: readStringOrNull(json, 'client_name') ?? 'Cliente',
+    comment: readStringOrNull(json, 'comment'),
+  );
 }
 
 /// Foto do portfólio. A URL exige o token (é baixada pelo ApiClient).
 class PortfolioPhoto {
-  const PortfolioPhoto({required this.id, required this.url});
+  const PortfolioPhoto({required this.id, required this.url, this.activity, this.credit});
 
   final int id;
   final String url;
 
-  factory PortfolioPhoto.fromJson(Map<String, dynamic> json) =>
-      PortfolioPhoto(id: readInt(json, 'id'), url: readString(json, 'url'));
+  /// Qual serviço aparece na foto (ex.: "Formatação"); null = sem atividade.
+  final String? activity;
+
+  /// Autor e licença, quando a foto é de banco de imagens livres.
+  final String? credit;
+
+  factory PortfolioPhoto.fromJson(Map<String, dynamic> json) => PortfolioPhoto(
+    id: readInt(json, 'id'),
+    url: readString(json, 'url'),
+    activity: readStringOrNull(json, 'atividade'),
+    credit: readStringOrNull(json, 'credito'),
+  );
 }
 
 /// Perfil do prestador (`perfilPublico` no server.js): é o que o cliente vê e
@@ -44,7 +54,19 @@ class ProviderProfile {
     this.categories,
     this.rating,
     this.reviewsCount = 0,
+    this.city,
+    this.experienceYears,
+    this.about,
   });
+
+  /// Onde atende (ex.: "Jaraguá do Sul-SC").
+  final String? city;
+
+  /// Anos de profissão (calculado pelo servidor a partir do ano em que começou).
+  final int? experienceYears;
+
+  /// Apresentação curta do trabalho.
+  final String? about;
 
   final int id;
   final String name;
@@ -81,11 +103,11 @@ class ProviderProfile {
       categories: readStringListOrNull(json, 'categories'),
       rating: readNumOrNull(json, 'rating'),
       reviewsCount: readNumOrNull(json, 'reviews_count')?.round() ?? 0,
+      city: readStringOrNull(json, 'city'),
+      experienceYears: readNumOrNull(json, 'experience_years')?.round(),
+      about: readStringOrNull(json, 'about'),
       reviews: readList(json, 'reviews', ProviderReview.fromJson),
-      services: [
-        for (final s in readList(json, 'services', ServiceModel.fromProfile))
-          s.withProvider(id: id, name: name, photoUrl: photo),
-      ],
+      services: [for (final s in readList(json, 'services', ServiceModel.fromProfile)) s.withProvider(id: id, name: name, photoUrl: photo)],
       portfolio: readList(json, 'portfolio', PortfolioPhoto.fromJson),
     );
   }
@@ -104,12 +126,12 @@ class WalletEntry {
   final bool released;
 
   factory WalletEntry.fromJson(Map<String, dynamic> json) => WalletEntry(
-        isWithdrawal: json['tipo'] == 'saque',
-        title: readString(json, 'titulo'),
-        amount: readNum(json, 'valor'),
-        when: DateTime.fromMillisecondsSinceEpoch(readNum(json, 'quando').round()),
-        released: json['liberado'] != false,
-      );
+    isWithdrawal: json['tipo'] == 'saque',
+    title: readString(json, 'titulo'),
+    amount: readNum(json, 'valor'),
+    when: DateTime.fromMillisecondsSinceEpoch(readNum(json, 'quando').round()),
+    released: json['liberado'] != false,
+  );
 }
 
 /// "Ganhos e Carteira" do prestador (SIMULADO).
@@ -123,10 +145,10 @@ class Wallet {
   final String pixKey;
 
   factory Wallet.fromJson(Map<String, dynamic> json) => Wallet(
-        available: readNum(json, 'disponivel'),
-        pending: readNum(json, 'pendente'),
-        thisMonth: readNum(json, 'este_mes'),
-        history: readList(json, 'historico', WalletEntry.fromJson),
-        pixKey: readStringOrNull(json, 'chave_pix') ?? '',
-      );
+    available: readNum(json, 'disponivel'),
+    pending: readNum(json, 'pendente'),
+    thisMonth: readNum(json, 'este_mes'),
+    history: readList(json, 'historico', WalletEntry.fromJson),
+    pixKey: readStringOrNull(json, 'chave_pix') ?? '',
+  );
 }

@@ -29,24 +29,25 @@ class ProviderService {
     String? visitPrice,
     bool? online,
     List<String>? categories,
-  }) =>
-      _api.patch(
-        '/api/me/profissional',
-        (json) => (user: UserModel.fromJson(readMap(json, 'user')), profile: _profile(json)),
-        body: {
-          'specialty': ?specialty,
-          'visit_price': ?visitPrice,
-          'online': ?online,
-          'categories': ?categories,
-        },
-      );
+  }) => _api.patch(
+    '/api/me/profissional',
+    (json) => (user: UserModel.fromJson(readMap(json, 'user')), profile: _profile(json)),
+    body: {'specialty': ?specialty, 'visit_price': ?visitPrice, 'online': ?online, 'categories': ?categories},
+  );
 
-  Future<void> addPortfolioPhoto(Uint8List bytes) {
+  Future<void> addPortfolioPhoto(Uint8List bytes, {String? activity}) {
     final mime = sniffImageMime(bytes);
     if (mime == null) {
       throw const AppException(AppErrorKind.validation, 'Escolha uma imagem PNG, JPG ou WEBP.');
     }
-    return _api.post<void>('/api/me/portfolio', (_) {}, body: {'image': 'data:$mime;base64,${base64Encode(bytes)}'});
+    return _api.post<void>(
+      '/api/me/portfolio',
+      (_) {},
+      body: {
+        'image': 'data:$mime;base64,${base64Encode(bytes)}',
+        if (activity != null && activity.trim().isNotEmpty) 'atividade': activity.trim(),
+      },
+    );
   }
 
   Future<void> removePortfolioPhoto(int id) => _api.delete<void>('/api/me/portfolio/$id', (_) {});
@@ -55,8 +56,8 @@ class ProviderService {
 
   /// Saque via Pix (simulado). Devolve a carteira atualizada e a mensagem.
   Future<({Wallet wallet, String message})> withdraw(String amount) => _api.post(
-        '/api/carteira/saque',
-        (json) => (wallet: Wallet.fromJson(json), message: readStringOrNull(json, 'mensagem') ?? 'Transferência enviada.'),
-        body: {'valor': amount},
-      );
+    '/api/carteira/saque',
+    (json) => (wallet: Wallet.fromJson(json), message: readStringOrNull(json, 'mensagem') ?? 'Transferência enviada.'),
+    body: {'valor': amount},
+  );
 }

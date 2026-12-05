@@ -1215,6 +1215,17 @@ async function t(name, fn) {
     assert.strictEqual((await prest('DELETE', `/api/me/portfolio/${r.data.foto.id}`)).status, 200);
     assert.strictEqual((await prest('DELETE', `/api/me/portfolio/${r.data.foto.id}`)).status, 404);
   });
+  await t('portfólio: cada foto pode dizer a atividade (aparece no perfil do cliente)', async () => {
+    assert.strictEqual((await prest('POST', '/api/me/portfolio', { image: PNG, atividade: 'x'.repeat(61) })).status, 400);
+    const r = await prest('POST', '/api/me/portfolio', { image: PNG, atividade: '  Formatação  ' });
+    assert.strictEqual(r.data.foto.atividade, 'Formatação');
+    const perfil = (await cliente('GET', `/api/prestadores/${carlosId}`)).data.prestador;
+    assert.strictEqual(perfil.portfolio.find((f) => f.id === r.data.foto.id).atividade, 'Formatação');
+    const sem = await prest('POST', '/api/me/portfolio', { image: PNG });
+    assert.strictEqual(sem.data.foto.atividade, null);
+    await prest('DELETE', `/api/me/portfolio/${r.data.foto.id}`);
+    await prest('DELETE', `/api/me/portfolio/${sem.data.foto.id}`);
+  });
   await t('carteira: pago e concluído fica disponível; saque não passa do saldo', async () => {
     const o = (await book(cliente, vaza, D(53), '09:00')).data.order;
     await cliente('POST', `/api/orders/${o.id}/pagamento`, { metodo: 'cartao', cartao: { final: '4242', bandeira: 'Visa', parcelas: 1 } });
@@ -1345,6 +1356,23 @@ async function t(name, fn) {
     assert.strictEqual((await prest('PATCH', '/api/me/profissional', { categories: ['Encanador', 'Eletricista'] })).status, 200);
   });
 
+  await t('prestador importado: nota inicial entra na média; cidade e anos de experiência no perfil e na busca', async () => {
+    const { T } = require('./db');
+    const ano = new Date().getFullYear();
+    await T.users.update(carlosId, { base_rating: 4.8, base_reviews: 214, city: 'Jaraguá do Sul-SC', experience_since: ano - 18, about: 'Conserto de telhas e calhas.' });
+    const p = (await cliente('GET', `/api/prestadores/${carlosId}`)).data.prestador;
+    assert.ok(p.reviews_count >= 214, 'conta as 214 que ele já trazia');
+    assert.ok(p.rating >= 4.7 && p.rating <= 4.9, `média perto de 4,8 (veio ${p.rating})`);
+    assert.strictEqual(p.city, 'Jaraguá do Sul-SC');
+    assert.strictEqual(p.experience_years, 18);
+    assert.strictEqual(p.about, 'Conserto de telhas e calhas.');
+    const r = (await cliente('GET', '/api/search?q=vazamentos')).data.results.find((x) => x.provider_id === carlosId);
+    assert.strictEqual(r.provider_city, 'Jaraguá do Sul-SC');
+    assert.ok(r.provider_reviews >= 214);
+    assert.ok((await cliente('GET', '/api/categories')).data.categories.some((c) => c.nome === 'Pedreiro'));
+    await T.users.update(carlosId, { base_rating: 0, base_reviews: 0, city: null, experience_since: null, about: null });
+  });
+
   // ---------- DENÚNCIA ----------
   await t('denúncia: contato do Biko e períodos aproximados', async () => {
     const r = await cliente('GET', '/api/denuncias/contato');
@@ -1369,6 +1397,25 @@ async function t(name, fn) {
     assert.strictEqual(r.status, 200);
     assert.ok(r.data.denuncias.length >= 2);
     assert.ok(r.data.denuncias.some((d) => d.denunciado === 'João Encanador' && d.periodo === 'No mês passado' && d.user_role === 'cliente'));
+  });
+
+  // ---------- ADMIN: HISTÓRICO DAS CONVERSAS ----------
+  await t('admin vê as conversas agrupadas por prestador, só leitura', async () => {
+    assert.strictEqual((await cliente('GET', '/api/admin/conversas')).status, 403);
+    assert.strictEqual((await prest('GET', `/api/admin/conversas/${carlosId}`)).status, 403);
+    await cliente('POST', `/api/conversas/${carlosId}`, { texto: 'Você está chegando?' });
+    const lista = (await admin('GET', '/api/admin/conversas')).data.prestadores;
+    const carlos = lista.find((p) => p.provider.id === carlosId);
+    assert.ok(carlos && carlos.conversas >= 1 && carlos.mensagens >= 2);
+    assert.strictEqual(carlos.last.text, 'Você está chegando?');
+    assert.strictEqual(carlos.last.from, 'cliente');
+    const det = (await admin('GET', `/api/admin/conversas/${carlosId}`)).data;
+    const comMaria = det.conversas.find((c) => c.client.id === mariaId);
+    assert.ok(comMaria.messages.some((m) => m.from === 'prestador' && m.text === 'Consigo sim!'));
+    assert.strictEqual(comMaria.messages[comMaria.messages.length - 1].text, 'Você está chegando?');
+    // o admin olhar não marca como lida para o prestador
+    assert.ok((await prest('GET', '/api/conversas')).data.conversas.find((x) => x.user.id === mariaId).unread >= 1);
+    assert.strictEqual((await admin('GET', `/api/admin/conversas/${mariaId}`)).status, 404); // cliente não é prestador
   });
 
   // ---------- ENTRAR COM GOOGLE ----------

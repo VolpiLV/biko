@@ -30,6 +30,7 @@ class CategoryModel {
         'Marceneiro' => Icons.carpenter_outlined,
         'Instalador de Ar-condicionado' => Icons.ac_unit,
         'Técnico de Informática' => Icons.computer_outlined,
+        'Pedreiro' => Icons.foundation,
         _ => Icons.handyman_outlined,
       };
 }
@@ -54,6 +55,7 @@ class CategoryStyle {
     CategoryStyle('Marceneiro', 'Marcenaria', '🪚', Color(0xFFFFF1E6)),
     CategoryStyle('Instalador de Ar-condicionado', 'Ar-condicionado', '❄️', Color(0xFFE7F1FF)),
     CategoryStyle('Técnico de Informática', 'Informática', '💻', Color(0xFFE7F1FF)),
+    CategoryStyle('Pedreiro', 'Obras', '🧱', Color(0xFFFFF1E6)),
   ];
 
   static String emojiOf(String category) =>
@@ -78,10 +80,12 @@ class ServiceModel {
     this.providerVerified = false,
     this.providerRating,
     this.providerReviews = 0,
+    this.providerCity,
   });
 
   /// Dados do prestador que aparecem no cartão da busca.
   final String? providerSpecialty;
+  final String? providerCity;
   final bool providerVerified;
 
   /// Média das avaliações (null = ainda sem avaliação, "Novo no Biko").
@@ -134,6 +138,7 @@ class ServiceModel {
         providerVerified: json['provider_verified'] == true,
         providerRating: readNumOrNull(json, 'provider_rating'),
         providerReviews: readNumOrNull(json, 'provider_reviews')?.round() ?? 0,
+        providerCity: readStringOrNull(json, 'provider_city'),
       );
 
   /// Serviço como vem no perfil público do prestador (sem os campos do prestador).

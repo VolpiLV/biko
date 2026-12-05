@@ -62,8 +62,8 @@ class ProviderProfileViewModel extends BaseViewModel {
     return update(categories: next);
   }
 
-  Future<String?> addPhoto(Uint8List bytes) => _run(() async {
-        await _service.addPortfolioPhoto(bytes);
+  Future<String?> addPhoto(Uint8List bytes, {String? activity}) => _run(() async {
+        await _service.addPortfolioPhoto(bytes, activity: activity);
         _profile = await _service.myProfile();
       });
 
@@ -89,7 +89,7 @@ class ProviderProfileViewModel extends BaseViewModel {
 
   static const List<String> _allCategories = [
     'Telhado & Reparador', 'Encanador', 'Eletricista', 'Pintor', 'Limpeza', 'Jardinagem',
-    'Barbeiro', 'Marceneiro', 'Instalador de Ar-condicionado', 'Técnico de Informática',
+    'Barbeiro', 'Marceneiro', 'Instalador de Ar-condicionado', 'Técnico de Informática', 'Pedreiro',
   ];
 }
 
