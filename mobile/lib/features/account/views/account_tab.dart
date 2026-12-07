@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/biko_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/phone_input_formatter.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/models/user_model.dart';
@@ -17,180 +19,341 @@ import '../../../shared/widgets/biko_ui.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/viewmodels/session_view_model.dart';
 import '../../home/app_navigator.dart';
-import '../../payments/views/sales_tab.dart';
 import '../../settings/viewmodels/theme_view_model.dart';
 import '../viewmodels/account_view_models.dart';
 import 'report_screen.dart';
 
-/// "Minha Conta" em tela própria (cliente abre pelo topo do Início; prestador pela engrenagem do Perfil).
+/// Aba "Perfil" do cliente (e "Conta" do admin): só foto, nome, telefone e CPF.
+/// Tudo o que se altera fica nas Configurações (engrenagem no topo).
+class AccountTab extends StatelessWidget {
+  const AccountTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.select<SessionViewModel, UserModel?>((s) => s.user);
+    if (user == null) return const SizedBox.shrink();
+    return BikoPage(
+      children: [
+        const PageTitle('Meu Perfil', trailing: SettingsButton()),
+        ProfileIdentityCard(user: user),
+      ],
+    );
+  }
+}
+
+/// Engrenagem do topo do Perfil: abre as Configurações.
+class SettingsButton extends StatelessWidget {
+  const SettingsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'Configurações',
+        onPressed: () => pushScreen<void>(context, const AccountScreen()),
+        icon: Icon(Icons.settings_outlined, color: context.bikoColors.ink),
+      );
+}
+
+/// Cartão de identificação do Perfil: foto, nome, telefone e CPF cadastrados.
+class ProfileIdentityCard extends StatelessWidget {
+  const ProfileIdentityCard({super.key, required this.user});
+
+  final UserModel user;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.bikoColors;
+    final phone = user.phone?.trim() ?? '';
+    final cpf = user.cpf?.trim() ?? '';
+    return BikoCard(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: BikoAvatar(name: user.name, photoUrl: user.photoUrl, size: 104, ring: true)),
+          const SizedBox(height: 14),
+          Text(user.name, textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: c.ink)),
+          const SizedBox(height: 16),
+          Divider(color: c.line, height: 1),
+          _IdentityLine(icon: Icons.phone_outlined, label: 'Telefone', value: phone.isEmpty ? null : phone),
+          Divider(color: c.line, height: 1),
+          _IdentityLine(icon: Icons.badge_outlined, label: 'CPF', value: cpf.isEmpty ? null : Fmt.cpf(cpf)),
+        ],
+      ),
+    );
+  }
+}
+
+class _IdentityLine extends StatelessWidget {
+  const _IdentityLine({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+
+  /// Nulo = não cadastrado.
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.bikoColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: c.blueSoft, borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: c.blue, size: 21),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(color: c.muted, fontSize: 12.5)),
+                Text(
+                  value ?? 'Não cadastrado',
+                  style: TextStyle(
+                    color: value == null ? c.muted : c.ink,
+                    fontWeight: value == null ? FontWeight.w500 : FontWeight.w600,
+                    fontSize: 15.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Configurações (engrenagem do Perfil): foto, informações, senha, tema, denúncia e sair.
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: bikoAppBar(context, 'Minha Conta'),
-        body: const AccountTab(withTitle: false),
-      );
-}
-
-/// "Minha Conta": foto, meus dados, alterar senha, tema e sair.
-class AccountTab extends StatelessWidget {
-  const AccountTab({super.key, this.withTitle = true});
-
-  final bool withTitle;
-
-  @override
   Widget build(BuildContext context) {
-    final service = context.read<ProfileService>();
-    final session = context.read<SessionViewModel>();
     final user = context.select<SessionViewModel, UserModel?>((s) => s.user);
-    if (user == null) return const SizedBox.shrink();
-
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => PhotoViewModel(service, session)),
-        ChangeNotifierProvider(create: (_) => ProfileFormViewModel(service, session)),
-        ChangeNotifierProvider(create: (_) => PasswordFormViewModel(service)),
-      ],
-      child: BikoPage(
-        children: [
-          if (withTitle) const PageTitle('Minha Conta') else const SizedBox(height: 10),
-          _PhotoSection(user: user),
-          _Section(title: 'Meus dados', child: _ProfileForm(user: user)),
-          const _Section(title: 'Alterar senha', child: _PasswordForm()),
-          const _Section(title: 'Aparência', child: _ThemePicker()),
-          if (user.role == UserRole.cliente)
-            BikoCard(
-              onTap: () => pushScreen<void>(context, const PaymentsScreen()),
-              child: Row(
+    return Scaffold(
+      appBar: bikoAppBar(context, 'Configurações'),
+      body: user == null
+          ? const SizedBox.shrink()
+          : ChangeNotifierProvider(
+              create: (_) => PhotoViewModel(context.read<ProfileService>(), context.read<SessionViewModel>()),
+              child: BikoPage(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: context.bikoColors.greenSoft, borderRadius: BorderRadius.circular(14)),
-                    child: const Text('🧾', style: TextStyle(fontSize: 22)),
+                  const SizedBox(height: 10),
+                  const _GroupLabel('Conta'),
+                  _Group(
+                    children: [
+                      _PhotoTile(user: user),
+                      _SettingsTile(
+                        icon: Icons.edit_outlined,
+                        title: 'Alterar informações',
+                        subtitle: 'Nome, e-mail, telefone e CPF',
+                        onTap: () => pushScreen<void>(context, const _EditInfoScreen()),
+                      ),
+                      _SettingsTile(
+                        icon: Icons.lock_outline,
+                        title: 'Alterar senha',
+                        onTap: () => pushScreen<void>(context, const _ChangePasswordScreen()),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Meus pagamentos', style: TextStyle(fontWeight: FontWeight.w700, color: context.bikoColors.ink)),
-                        Text('Comprovantes e estornos', style: TextStyle(color: context.bikoColors.muted, fontSize: 13)),
-                      ],
-                    ),
+                  const _GroupLabel('Tema'),
+                  const BikoCard(child: _ThemePicker()),
+                  const _GroupLabel('Ajuda'),
+                  _Group(
+                    children: [
+                      if (user.role != UserRole.admin)
+                        _SettingsTile(
+                          icon: Icons.flag_outlined,
+                          title: 'Fazer denúncia',
+                          onTap: () => pushScreen<void>(context, ReportScreen(role: user.role)),
+                        ),
+                      const _LogoutTile(),
+                    ],
                   ),
-                  Icon(Icons.chevron_right, color: context.bikoColors.muted),
                 ],
               ),
             ),
-          if (user.role != UserRole.admin)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.page, 0, AppSpacing.page, 12),
-              child: BikoButton(
-                label: 'Denúncia',
-                icon: Icons.flag_outlined,
-                style: BikoButtonStyle.light,
-                onPressed: () => pushScreen<void>(context, ReportScreen(role: user.role)),
-              ),
-            ),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpacing.page), child: _LogoutButton()),
-        ],
-      ),
     );
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.text);
 
-  final String title;
-  final Widget child;
+  final String text;
 
   @override
-  Widget build(BuildContext context) => BikoCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [CardTitle(title), child],
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.page + 4, 8, AppSpacing.page, 8),
+        child: Text(
+          text.toUpperCase(),
+          style: TextStyle(color: context.bikoColors.muted, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6),
         ),
       );
 }
 
-class _PhotoSection extends StatelessWidget {
-  const _PhotoSection({required this.user});
+/// Cartão com uma lista de opções separadas por linhas finas.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => BikoCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) Divider(color: context.bikoColors.line, height: 1, indent: 66),
+              children[i],
+            ],
+          ],
+        ),
+      );
+}
+
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile({required this.icon, required this.title, this.subtitle, this.onTap, this.danger = false, this.trailing});
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final bool danger;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.bikoColors;
+    final color = danger ? c.danger : c.blue;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(11)),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: danger ? c.danger : c.ink)),
+                  if (subtitle != null) Text(subtitle!, style: TextStyle(color: c.muted, fontSize: 12.5)),
+                ],
+              ),
+            ),
+            trailing ?? (danger ? const SizedBox.shrink() : Icon(Icons.chevron_right, color: c.muted)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Alterar foto": escolher da galeria ou remover a atual.
+class _PhotoTile extends StatelessWidget {
+  const _PhotoTile({required this.user});
 
   final UserModel user;
 
-  Future<void> _pick(BuildContext context) async {
+  Future<void> _open(BuildContext context) async {
     final vm = context.read<PhotoViewModel>();
-    final messenger = ScaffoldMessenger.of(context);
-    // Reduz para 256x256 no próprio aparelho/navegador: a foto fica bem abaixo do limite de 200 KB.
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 256,
-      maxHeight: 256,
-      imageQuality: 85,
+    final hasPhoto = user.photoUrl != null;
+    final choice = await showBikoSheet<String>(
+      context,
+      (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetTitle('Foto de perfil'),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(hasPhoto ? 'Trocar foto' : 'Escolher da galeria'),
+            onTap: () => Navigator.pop(sheet, 'pick'),
+          ),
+          if (hasPhoto)
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: sheet.bikoColors.danger),
+              title: Text('Remover foto', style: TextStyle(color: sheet.bikoColors.danger)),
+              onTap: () => Navigator.pop(sheet, 'remove'),
+            ),
+        ],
+      ),
     );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    final error = await vm.upload(bytes);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(error ?? 'Foto atualizada.')));
-  }
-
-  Future<void> _remove(BuildContext context) async {
-    final vm = context.read<PhotoViewModel>();
-    final error = await vm.remove();
-    if (context.mounted) showAppSnackBar(context, error ?? 'Foto removida.', error: error != null);
+    if (!context.mounted || choice == null) return;
+    String? error;
+    String ok;
+    if (choice == 'remove') {
+      error = await vm.remove();
+      ok = 'Foto removida.';
+    } else {
+      // Reduz para 256x256 no próprio aparelho: a foto fica bem abaixo do limite de 200 KB.
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 256, maxHeight: 256, imageQuality: 85);
+      if (file == null) return;
+      error = await vm.upload(await file.readAsBytes());
+      ok = 'Foto atualizada.';
+    }
+    if (context.mounted) showAppSnackBar(context, error ?? ok, error: error != null);
   }
 
   @override
   Widget build(BuildContext context) {
-    final vm = context.watch<PhotoViewModel>();
-    final c = context.bikoColors;
-    final tone = switch (user.role) {
-      UserRole.prestador => TagTone.orange,
-      UserRole.admin => TagTone.purple,
-      UserRole.cliente => TagTone.blue,
-    };
-    return BikoCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
-      child: Column(
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              BikoAvatar(name: user.name, photoUrl: user.photoUrl, size: 92, ring: true),
-              if (vm.busy) const CircularProgressIndicator(),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(user.name, textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.ink)),
-          Text(user.email, style: TextStyle(color: c.muted, fontSize: 13.5)),
-          const SizedBox(height: 10),
-          Tag(user.role.label, tone: tone),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 14,
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              BikoButton(
-                label: user.photoUrl == null ? 'Adicionar foto' : 'Trocar foto',
-                style: BikoButtonStyle.light,
-                small: true,
-                expand: false,
-                onPressed: vm.busy ? null : () => _pick(context),
-              ),
-              if (user.photoUrl != null) LinkText('Remover', color: c.danger, onTap: vm.busy ? null : () => _remove(context)),
-            ],
-          ),
-        ],
-      ),
+    final busy = context.select<PhotoViewModel, bool>((vm) => vm.busy);
+    return _SettingsTile(
+      icon: Icons.photo_camera_outlined,
+      title: 'Alterar foto',
+      onTap: busy ? null : () => _open(context),
+      trailing: busy
+          ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+          : BikoAvatar(name: user.name, photoUrl: user.photoUrl, size: 34),
     );
   }
+}
+
+class _EditInfoScreen extends StatelessWidget {
+  const _EditInfoScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.read<SessionViewModel>().user;
+    return Scaffold(
+      appBar: bikoAppBar(context, 'Alterar informações'),
+      body: user == null
+          ? const SizedBox.shrink()
+          : ChangeNotifierProvider(
+              create: (_) => ProfileFormViewModel(context.read<ProfileService>(), context.read<SessionViewModel>()),
+              child: BikoPage(
+                children: [const SizedBox(height: 10), BikoCard(child: _ProfileForm(user: user))],
+              ),
+            ),
+    );
+  }
+}
+
+class _ChangePasswordScreen extends StatelessWidget {
+  const _ChangePasswordScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: bikoAppBar(context, 'Alterar senha'),
+        body: ChangeNotifierProvider(
+          create: (_) => PasswordFormViewModel(context.read<ProfileService>()),
+          child: const BikoPage(
+            children: [SizedBox(height: 10), BikoCard(child: _PasswordForm())],
+          ),
+        ),
+      );
 }
 
 class _ProfileForm extends StatefulWidget {
@@ -207,13 +370,18 @@ class _ProfileFormState extends State<_ProfileForm> {
   late final _name = TextEditingController(text: widget.user.name);
   late final _email = TextEditingController(text: widget.user.email);
   late final _phone = TextEditingController(text: widget.user.phone);
+  late final _cpf = TextEditingController(text: Fmt.cpf(widget.user.cpf ?? ''));
   final _current = TextEditingController();
+
+  /// CPF já cadastrado não muda (o do prestador foi verificado no cadastro).
+  bool get _cpfLocked => (widget.user.cpf ?? '').isNotEmpty;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
     _phone.dispose();
+    _cpf.dispose();
     _current.dispose();
     super.dispose();
   }
@@ -226,11 +394,12 @@ class _ProfileFormState extends State<_ProfileForm> {
       email: _email.text,
       phone: _phone.text,
       currentPassword: _current.text,
+      cpf: _cpfLocked ? null : _cpf.text,
     );
     if (!mounted) return;
     if (ok) {
-      _current.clear();
       showAppSnackBar(context, 'Dados atualizados.');
+      Navigator.of(context).maybePop();
     } else {
       _formKey.currentState?.validate();
     }
@@ -281,6 +450,17 @@ class _ProfileFormState extends State<_ProfileForm> {
             onChanged: (_) => vm.clearFieldError('phone'),
             validator: (v) => server('phone', Validators.optionalPhone(v)),
           ),
+          AppTextField(
+            controller: _cpf,
+            label: _cpfLocked ? 'CPF' : 'CPF (opcional)',
+            helperText: _cpfLocked ? 'O CPF cadastrado não pode ser alterado.' : 'Depois de salvo, o CPF não pode ser alterado.',
+            prefixIcon: Icons.badge_outlined,
+            keyboardType: TextInputType.number,
+            inputFormatters: [_CpfFormatter()],
+            enabled: enabled && !_cpfLocked,
+            onChanged: (_) => vm.clearFieldError('cpf'),
+            validator: (v) => server('cpf', _cpfLocked || (v ?? '').trim().isEmpty ? null : Validators.cpf(v)),
+          ),
           if (changingEmail)
             AppTextField(
               controller: _current,
@@ -298,6 +478,15 @@ class _ProfileFormState extends State<_ProfileForm> {
         ],
       ),
     );
+  }
+}
+
+/// Máscara 000.000.000-00 a cada tecla.
+class _CpfFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = Fmt.cpf(newValue.text);
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }
 
@@ -328,11 +517,8 @@ class _PasswordFormState extends State<_PasswordForm> {
     final message = await vm.change(current: _current.text, next: _next.text);
     if (!mounted) return;
     if (message != null) {
-      _current.clear();
-      _next.clear();
-      _confirm.clear();
-      _formKey.currentState?.reset();
       showAppSnackBar(context, message);
+      Navigator.of(context).maybePop();
     } else {
       _formKey.currentState?.validate();
     }
@@ -385,45 +571,52 @@ class _PasswordFormState extends State<_PasswordForm> {
   }
 }
 
+/// Tema: claro, escuro ou o padrão do sistema.
 class _ThemePicker extends StatelessWidget {
   const _ThemePicker();
 
   @override
   Widget build(BuildContext context) {
     final mode = context.select<ThemeViewModel, ThemeMode>((vm) => vm.mode);
-    return SegmentedButton<ThemeMode>(
-      segments: const [
-        ButtonSegment(value: ThemeMode.light, label: Text('Claro'), icon: Icon(Icons.light_mode_outlined)),
-        ButtonSegment(value: ThemeMode.dark, label: Text('Escuro'), icon: Icon(Icons.dark_mode_outlined)),
-        ButtonSegment(value: ThemeMode.system, label: Text('Sistema'), icon: Icon(Icons.brightness_auto_outlined)),
-      ],
-      selected: {mode},
-      onSelectionChanged: (s) => context.read<ThemeViewModel>().setMode(s.first),
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<ThemeMode>(
+        segments: const [
+          ButtonSegment(value: ThemeMode.light, label: Text('Claro'), icon: Icon(Icons.light_mode_outlined)),
+          ButtonSegment(value: ThemeMode.dark, label: Text('Escuro'), icon: Icon(Icons.dark_mode_outlined)),
+          ButtonSegment(value: ThemeMode.system, label: Text('Sistema'), icon: Icon(Icons.brightness_auto_outlined)),
+        ],
+        selected: {mode},
+        onSelectionChanged: (s) => context.read<ThemeViewModel>().setMode(s.first),
+      ),
     );
   }
 }
 
-class _LogoutButton extends StatelessWidget {
-  const _LogoutButton();
+class _LogoutTile extends StatelessWidget {
+  const _LogoutTile();
 
   Future<void> _confirm(BuildContext context) async {
     final session = context.read<SessionViewModel>();
+    final navigator = Navigator.of(context);
     final ok = await showConfirmDialog(
       context,
-      title: 'Sair da conta?',
+      title: 'Sair do aplicativo?',
       message: 'Você precisará entrar novamente para usar o app.',
       confirmLabel: 'Sair',
       destructive: true,
     );
-    if (ok) await session.signOut();
+    if (!ok) return;
+    // Fecha as Configurações antes: a tela de login assume o lugar da área logada.
+    navigator.popUntil((r) => r.isFirst);
+    await session.signOut();
   }
 
   @override
-  Widget build(BuildContext context) => BikoButton(
-        label: 'Sair da conta',
+  Widget build(BuildContext context) => _SettingsTile(
         icon: Icons.logout,
-        style: BikoButtonStyle.outline,
-        foreground: context.bikoColors.danger,
-        onPressed: () => _confirm(context),
+        title: 'Sair do aplicativo',
+        danger: true,
+        onTap: () => _confirm(context),
       );
 }

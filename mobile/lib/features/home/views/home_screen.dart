@@ -96,7 +96,7 @@ class _HomeShell extends StatelessWidget {
     AppTab.agenda => const ClientAgendaTab(),
     AppTab.providerAgenda => const ProviderAgendaTab(),
     AppTab.wallet => const WalletTab(),
-    AppTab.profile => const ProfessionalProfileTab(),
+    AppTab.profile => role == UserRole.prestador ? const ProfessionalProfileTab() : const AccountTab(),
     AppTab.users => const UsersTab(),
     AppTab.orders => const OrdersFilterList(title: 'Pedidos', adminView: true),
     AppTab.sales => const SalesTab(role: UserRole.admin),

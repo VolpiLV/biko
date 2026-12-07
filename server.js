@@ -88,6 +88,8 @@ const publicUser = (u) => ({
   // perfil profissional (só prestador)
   ...(u.role === 'prestador' ? { specialty: u.specialty || null, visit_price: u.visit_price_cents ? u.visit_price_cents / 100 : null, online: u.online !== 0, categories: u.categories || null, verified: !!u.cpf } : {}),
 });
+// A própria conta (login, /me, edição): inclui o CPF, que nunca vai para outras pessoas.
+const selfUser = (u) => ({ ...publicUser(u), cpf: u.cpf || null });
 
 function validatePassword(pw) {
   if (typeof pw !== 'string' || pw.length < 8) return 'A senha deve ter no mínimo 8 caracteres.';
@@ -265,7 +267,7 @@ route('POST', '/api/auth/register', {}, async (ctx) => {
     return T.users.insert({ ...newUser(name.trim(), mail, phone, password, finalRole), terms_accepted_at: nowIso(), ...(cpf ? { cpf, birth_date: birth, online: 1 } : {}) });
   });
   const session = await startSession(ctx, id);
-  return [201, { user: publicUser(await T.users.get(id)), ...session }];
+  return [201, { user: selfUser(await T.users.get(id)), ...session }];
 });
 
 route('POST', '/api/auth/login', {}, async (ctx) => {
@@ -284,7 +286,7 @@ route('POST', '/api/auth/login', {}, async (ctx) => {
   }
   if (!user.active) fail(403, 'Sua conta está desativada. Fale com o administrador.');
   attempts.delete(key);
-  return [200, { user: publicUser(user), ...(await startSession(ctx, user.id)) }];
+  return [200, { user: selfUser(user), ...(await startSession(ctx, user.id)) }];
 });
 
 // ----- ENTRAR COM GOOGLE -----
@@ -323,7 +325,7 @@ route('POST', '/api/auth/google', {}, async (ctx) => {
     const id = await T.users.insert({ ...newUser(name, mail, null, newToken(), 'cliente'), google_sub: g.sub, terms_accepted_at: nowIso() });
     return { user: await T.users.get(id), criado: true };
   });
-  return [criado ? 201 : 200, { user: publicUser(user), novo: criado, ...(await startSession(ctx, user.id)) }];
+  return [criado ? 201 : 200, { user: selfUser(user), novo: criado, ...(await startSession(ctx, user.id)) }];
 });
 
 route('POST', '/api/auth/logout', { auth: true }, async (ctx) => {
@@ -335,7 +337,7 @@ route('POST', '/api/auth/logout', { auth: true }, async (ctx) => {
   return [200, { ok: true }];
 });
 
-route('GET', '/api/auth/me', { auth: true }, (ctx) => [200, { user: publicUser(ctx.user) }]);
+route('GET', '/api/auth/me', { auth: true }, (ctx) => [200, { user: selfUser(ctx.user) }]);
 
 route('POST', '/api/auth/forgot', {}, async (ctx) => {
   const mail = String(ctx.body.email || '').trim().toLowerCase();
@@ -498,11 +500,19 @@ route('PATCH', '/api/me', { auth: true }, async (ctx) => {
     else if (tooManyAttempts(key)) fail(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
     else if (!verifyPassword(String(b.currentPassword), u.password_hash)) { registerFailure(key); errors.currentPassword = 'Senha atual incorreta.'; }
   }
+  // CPF: quem ainda não tem pode cadastrar; depois de salvo (ou verificado no cadastro do prestador) não muda.
+  let cpf;
+  if (b.cpf !== undefined && b.cpf !== null && String(b.cpf).trim() !== '') {
+    const digits = String(b.cpf).replace(/\D/g, '');
+    if (u.cpf) { if (digits !== u.cpf) errors.cpf = 'O CPF já cadastrado não pode ser alterado.'; }
+    else if (!cpfValido(digits)) errors.cpf = 'CPF inválido. Confira os números.';
+    else cpf = digits;
+  }
   if (Object.keys(errors).length) fail(400, 'Dados inválidos.', errors);
   if (await emailTaken(mail, u.id)) fail(409, 'Este e-mail já está cadastrado.', { email: 'E-mail já cadastrado.' });
   // perfil e status não entram aqui de propósito: ninguém muda o próprio perfil por esta rota
-  await T.users.update(u.id, { name: String(next.name).trim(), email: mail, phone: next.phone ? String(next.phone).trim() : null });
-  return [200, { user: publicUser(await T.users.get(u.id)) }];
+  await T.users.update(u.id, { name: String(next.name).trim(), email: mail, phone: next.phone ? String(next.phone).trim() : null, ...(cpf ? { cpf } : {}) });
+  return [200, { user: selfUser(await T.users.get(u.id)) }];
 });
 
 route('POST', '/api/me/password', { auth: true }, async (ctx) => {
@@ -535,13 +545,13 @@ route('PUT', '/api/me/photo', { auth: true, bodyLimit: 400 * 1024 }, async (ctx)
   // A foto fica num documento separado (user_photos/<id do usuário>) para não pesar nas listas
   await T.photos.set(ctx.user.id, { user_id: ctx.user.id, mime: real, data: buf });
   await T.users.update(ctx.user.id, { photo_v: (ctx.user.photo_v || 0) + 1 });
-  return [200, { user: publicUser(await T.users.get(ctx.user.id)) }];
+  return [200, { user: selfUser(await T.users.get(ctx.user.id)) }];
 });
 
 route('DELETE', '/api/me/photo', { auth: true }, async (ctx) => {
   await T.photos.remove(ctx.user.id);
   await T.users.update(ctx.user.id, { photo_v: 0 });
-  return [200, { user: publicUser(await T.users.get(ctx.user.id)) }];
+  return [200, { user: selfUser(await T.users.get(ctx.user.id)) }];
 });
 
 // Qualquer usuário logado pode ver a foto dos outros (aparece nos resultados de busca e nos pedidos)
@@ -1448,7 +1458,7 @@ route('PATCH', '/api/me/profissional', { auth: true, roles: ['prestador'] }, asy
   if (Object.keys(errors).length) fail(400, 'Dados inválidos.', errors);
   if (Object.keys(patch).length) await T.users.update(ctx.user.id, patch);
   const u = await T.users.get(ctx.user.id);
-  return [200, { user: publicUser(u), prestador: await perfilPublico(u) }];
+  return [200, { user: selfUser(u), prestador: await perfilPublico(u) }];
 });
 
 // ----- Portfólio de trabalhos (fotos, até 6) -----

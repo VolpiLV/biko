@@ -293,6 +293,18 @@ async function t(name, fn) {
     assert.strictEqual(r.data.user.active, true);
     assert.strictEqual((await perfil.c('GET', '/api/users')).status, 403);
   });
+  await t('perfil: cliente cadastra o CPF uma vez, vê o próprio e ele não vaza para outros', async () => {
+    assert.strictEqual((await perfil.c('GET', '/api/auth/me')).data.user.cpf, null);
+    assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '123.456.789-00' })).data.fields.cpf, 'CPF inválido. Confira os números.');
+    const ok = await perfil.c('PATCH', '/api/me', { cpf: '111.444.777-35' });
+    assert.strictEqual(ok.data.user.cpf, '11144477735');
+    assert.strictEqual((await perfil.c('GET', '/api/auth/me')).data.user.cpf, '11144477735');
+    assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '529.982.247-25' })).data.fields.cpf, 'O CPF já cadastrado não pode ser alterado.');
+    assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '111.444.777-35', name: 'Paula Souza' })).status, 200, 'reenviar o mesmo CPF não é erro');
+    const lista = (await admin('GET', '/api/users')).data;
+    const itens = Array.isArray(lista) ? lista : lista.items || lista.users || [];
+    assert.ok(itens.length && itens.every((u) => u.cpf === undefined), 'a lista do admin não mostra CPF');
+  });
   await t('perfil: trocar e-mail exige a senha atual correta e o login passa a usar o novo', async () => {
     assert.strictEqual((await perfil.c('PATCH', '/api/me', { email: 'novo.perfil@teste.com' })).data.fields.currentPassword !== undefined, true);
     const wrong = await perfil.c('PATCH', '/api/me', { email: 'novo.perfil@teste.com', currentPassword: 'errada123' });

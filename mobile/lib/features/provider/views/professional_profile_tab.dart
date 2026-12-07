@@ -7,11 +7,13 @@ import '../../../core/theme/biko_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/catalog_models.dart';
 import '../../../data/models/provider_models.dart';
+import '../../../data/models/user_model.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/auth_image.dart';
 import '../../../shared/widgets/biko_ui.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../account/views/account_tab.dart';
+import '../../auth/viewmodels/session_view_model.dart';
 import '../../client/views/provider_public_screen.dart';
 import '../../home/app_navigator.dart';
 import '../viewmodels/provider_view_models.dart';
@@ -162,28 +164,30 @@ class _ProfessionalProfileTabState extends State<ProfessionalProfileTab> {
     final vm = context.watch<ProviderProfileViewModel>();
     final c = context.bikoColors;
     final p = vm.profile;
+    final user = context.select<SessionViewModel, UserModel?>((s) => s.user);
 
     return BikoPage(
       onRefresh: vm.load,
       children: [
-        PageTitle(
-          'Meu Perfil Profissional',
-          trailing: IconButton(
-            tooltip: 'Configurações da conta',
-            onPressed: () => pushScreen<void>(context, const AccountScreen()),
-            icon: Icon(Icons.settings_outlined, color: c.muted),
-          ),
-        ),
+        const PageTitle('Meu Perfil', trailing: SettingsButton()),
+        if (user != null) ProfileIdentityCard(user: user),
         if (p == null)
           vm.loading
               ? const SizedBox(height: 300, child: LoadingView())
               : SizedBox(height: 300, child: ErrorView(message: vm.error ?? 'Não foi possível carregar.', onRetry: vm.load))
         else ...[
           if (vm.busy) const LinearProgressIndicator(minHeight: 2),
-          ProfileHeadCard(
-            profile: p,
-            emptyRating: 'Ainda sem avaliações',
-            specialtyAction: LinkText('Editar', onTap: () => _editSpecialty(p)),
+          BikoCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CardTitle('Sua Especialidade', trailing: LinkText('Editar', onTap: () => _editSpecialty(p))),
+                Text(
+                  (p.specialty ?? '').trim().isEmpty ? 'Toque em Editar para contar sua especialidade aos clientes.' : p.specialty!,
+                  style: TextStyle(color: (p.specialty ?? '').trim().isEmpty ? c.muted : c.ink, fontSize: 14.5),
+                ),
+              ],
+            ),
           ),
           BikoCard(
             child: Column(

@@ -25,7 +25,7 @@ enum AppTab {
 
   /// Cada perfil vê só as abas que pode usar (o backend também bloqueia).
   static List<AppTab> forRole(UserRole role) => switch (role) {
-        UserRole.cliente => const [home, search, chats, agenda],
+        UserRole.cliente => const [home, search, chats, agenda, profile],
         UserRole.prestador => const [home, providerAgenda, chats, wallet, profile],
         UserRole.admin => const [home, users, orders, chats, sales, account],
       };

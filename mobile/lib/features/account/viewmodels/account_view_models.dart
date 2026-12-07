@@ -7,7 +7,7 @@ import '../../../data/models/user_model.dart';
 import '../../../data/remote/profile_service.dart';
 import '../../auth/viewmodels/session_view_model.dart';
 
-/// "Meus dados": nome, e-mail e telefone. Trocar o e-mail pede a senha atual.
+/// "Alterar informações": nome, e-mail, telefone e CPF (só se ainda não tiver). Trocar o e-mail pede a senha atual.
 class ProfileFormViewModel extends FormViewModel {
   ProfileFormViewModel(this._service, this._session);
 
@@ -22,6 +22,7 @@ class ProfileFormViewModel extends FormViewModel {
     required String email,
     required String phone,
     required String currentPassword,
+    String? cpf,
   }) async {
     final user = await submit(
       () => _service.updateMe(
@@ -29,6 +30,7 @@ class ProfileFormViewModel extends FormViewModel {
         email: email,
         phone: phone,
         currentPassword: emailChanged(email) ? currentPassword : null,
+        cpf: (_session.user?.cpf ?? '').isEmpty ? cpf : null,
       ),
     );
     if (user == null) return false;

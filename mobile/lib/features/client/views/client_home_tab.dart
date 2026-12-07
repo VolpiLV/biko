@@ -8,7 +8,6 @@ import '../../../data/models/catalog_models.dart';
 import '../../../data/models/user_model.dart';
 import '../../../shared/widgets/biko_ui.dart';
 import '../../../shared/widgets/state_views.dart';
-import '../../account/views/account_tab.dart';
 import '../../auth/viewmodels/session_view_model.dart';
 import '../../home/app_navigator.dart';
 import '../../home/viewmodels/dashboard_view_model.dart';
@@ -151,10 +150,10 @@ class _Hero extends StatelessWidget {
             children: [
               Semantics(
                 button: true,
-                label: 'Minha conta',
+                label: 'Meu perfil',
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
-                  onTap: () => pushScreen<void>(context, const AccountScreen()),
+                  onTap: () => context.read<HomeNavigation>().goTo(AppTab.profile),
                   child: user.photoUrl != null
                       ? BikoAvatar(name: user.name, photoUrl: user.photoUrl, size: 42, square: true)
                       : const BikoLogoMark(size: 42, shadow: false, bordered: true),

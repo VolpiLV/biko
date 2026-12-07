@@ -18,6 +18,7 @@ class UserModel {
     this.online = true,
     this.categories,
     this.verified = false,
+    this.cpf,
   });
 
   final int id;
@@ -47,6 +48,9 @@ class UserModel {
   /// CPF verificado no cadastro do profissional.
   final bool verified;
 
+  /// CPF (só números) da própria conta; a API não manda o CPF de outras pessoas.
+  final String? cpf;
+
   factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
         id: readInt(json, 'id'),
         name: readString(json, 'name'),
@@ -61,6 +65,7 @@ class UserModel {
         online: json['online'] != false,
         categories: readStringListOrNull(json, 'categories'),
         verified: json['verified'] == true,
+        cpf: readStringOrNull(json, 'cpf'),
       );
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +77,7 @@ class UserModel {
         'active': active,
         'created_at': createdAt?.toUtc().toIso8601String(),
         'photo_url': photoUrl,
+        'cpf': cpf,
       };
 
   /// SQLite não tem bool nem DateTime: active vira 0/1 e a data vira epoch em ms (UTC).

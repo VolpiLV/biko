@@ -14,12 +14,14 @@ class ProfileService {
 
   static UserModel _user(Map<String, dynamic> json) => UserModel.fromJson(readMap(json, 'user'));
 
+  /// [cpf]: só é aceito se a conta ainda não tiver CPF (depois não muda).
   /// Trocar o e-mail exige a senha atual ([currentPassword]).
   Future<UserModel> updateMe({
     required String name,
     required String email,
     required String phone,
     String? currentPassword,
+    String? cpf,
   }) =>
       _api.patch(
         '/api/me',
@@ -28,6 +30,7 @@ class ProfileService {
           'name': name.trim(),
           'email': email.trim().toLowerCase(),
           'phone': phone.trim(),
+          if (cpf != null && cpf.trim().isNotEmpty) 'cpf': cpf.replaceAll(RegExp(r'\D'), ''),
           if (currentPassword != null && currentPassword.isNotEmpty)
             'currentPassword': currentPassword,
         },
