@@ -159,10 +159,11 @@ void main() {
     test('cadastro manda o aceite dos Termos de Serviço ao servidor', () async {
       final vm = RegisterViewModel(repository, session);
       final created = await vm.submit(
-        const RegisterInput(name: 'Ana Souza', email: 'ana@x.com', phone: '', password: 'Senha1234', role: UserRole.cliente, acceptedTerms: true),
+        const RegisterInput(name: 'Ana Souza', email: 'ana@x.com', phone: '', password: 'Senha1234', role: UserRole.cliente, acceptedTerms: true, cpf: '529.982.247-25'),
       );
       expect(created, isTrue);
       expect(service.lastRegisterTerms, isTrue);
+      expect(service.lastRegisterCpf, '529.982.247-25');
       vm.dispose();
     });
   });

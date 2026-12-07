@@ -32,6 +32,7 @@ class AuthRepository {
     required UserRole role,
     required bool acceptedTerms,
     String? phone,
+    String? cpf,
     ProfessionalCheck? professional,
   }) async {
     final result = await _service.register(
@@ -41,6 +42,7 @@ class AuthRepository {
       role: role,
       acceptedTerms: acceptedTerms,
       phone: phone,
+      cpf: cpf,
       professional: professional,
     );
     await _tokens.save(result.token);
@@ -53,8 +55,8 @@ class AuthRepository {
 
   /// Entrar com Google. Devolve null se a pessoa fechou a escolha de conta.
   /// Conta nova sem [acceptedTerms]: o servidor responde com erro no campo `terms`
-  /// (veja [needsTerms]); a tela mostra os Termos e chama de novo com [acceptedTerms].
-  Future<UserModel?> loginWithGoogle({bool provider = false, bool acceptedTerms = false}) async {
+  /// (veja [needsTerms]); a tela mostra os Termos, pede o CPF e chama de novo com [acceptedTerms] e [cpf].
+  Future<UserModel?> loginWithGoogle({bool provider = false, bool acceptedTerms = false, String? cpf}) async {
     var idToken = acceptedTerms ? _pendingGoogleToken : null;
     _pendingGoogleToken = null;
     if (idToken == null) {
@@ -67,7 +69,7 @@ class AuthRepository {
       if (idToken == null) return null;
     }
     try {
-      final result = await _service.loginWithGoogle(idToken: idToken, provider: provider, acceptedTerms: acceptedTerms);
+      final result = await _service.loginWithGoogle(idToken: idToken, provider: provider, acceptedTerms: acceptedTerms, cpf: cpf);
       await _tokens.save(result.token);
       return result.user;
     } on AppException catch (e) {

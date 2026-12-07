@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/biko_colors.dart';
+import '../../../core/utils/cpf_input_formatter.dart';
 import '../../../core/utils/phone_input_formatter.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/models/user_role.dart';
@@ -26,6 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _cpfController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _dirty = false;
@@ -36,6 +38,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _nameController,
     _emailController,
     _phoneController,
+    _cpfController,
     _passwordController,
     _confirmController,
   ];
@@ -78,6 +81,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             name: _nameController.text,
             email: _emailController.text,
             phone: _phoneController.text,
+            cpf: _cpfController.text,
             password: _passwordController.text,
             role: UserRole.cliente,
             acceptedTerms: _terms,
@@ -161,6 +165,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           enabled: enabled,
                           onChanged: (_) => vm.clearFieldError('phone'),
                           validator: (v) => withServerError('phone', Validators.optionalPhone(v)),
+                        ),
+                        AuthField(
+                          controller: _cpfController,
+                          label: 'CPF',
+                          hint: '000.000.000-00',
+                          icon: Icons.badge_outlined,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.next,
+                          inputFormatters: [CpfInputFormatter()],
+                          enabled: enabled,
+                          onChanged: (_) => vm.clearFieldError('cpf'),
+                          validator: (v) => withServerError('cpf', Validators.cpf(v)),
                         ),
                         AuthField(
                           controller: _passwordController,

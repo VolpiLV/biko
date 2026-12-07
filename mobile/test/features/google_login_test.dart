@@ -75,14 +75,15 @@ void main() {
     expect(tokens.token, isNull);
   });
 
-  test('conta nova: mostra os Termos; aceitou -> reaproveita o token, manda terms e entra', () async {
+  test('conta nova: mostra os Termos e pede o CPF; aceitou -> reaproveita o token, manda terms e entra', () async {
     service.googleNeedsTerms = true;
     var asked = 0;
     await login.google(confirmTerms: () async {
       asked++;
-      return true;
+      return '529.982.247-25';
     });
     expect(asked, 1);
+    expect(service.lastGoogleCpf, '529.982.247-25', reason: 'manda o CPF junto com o aceite');
     expect(google.calls, 1, reason: 'não abre a escolha de conta de novo');
     expect(service.googleCalls, 2);
     expect(service.lastGoogleTerms, isTrue);
@@ -92,7 +93,7 @@ void main() {
 
   test('conta nova: não aceitou os Termos -> fica no login, sem conta e sem erro', () async {
     service.googleNeedsTerms = true;
-    await login.google(confirmTerms: () async => false);
+    await login.google(confirmTerms: () async => null);
     expect(service.googleCalls, 1);
     expect(session.user, isNull);
     expect(tokens.token, isNull);
@@ -103,7 +104,7 @@ void main() {
     var asked = 0;
     await login.google(confirmTerms: () async {
       asked++;
-      return true;
+      return '529.982.247-25';
     });
     expect(asked, 0);
     expect(service.lastGoogleTerms, isFalse);

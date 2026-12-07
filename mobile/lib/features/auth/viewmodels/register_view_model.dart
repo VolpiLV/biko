@@ -14,6 +14,7 @@ class RegisterInput {
     required this.password,
     required this.role,
     required this.acceptedTerms,
+    this.cpf,
     this.professional,
   });
 
@@ -22,6 +23,9 @@ class RegisterInput {
 
   /// Só no cadastro do profissional (CPF, nascimento e termos).
   final ProfessionalCheck? professional;
+
+  /// CPF do cliente (obrigatório; o do prestador vai em [professional]).
+  final String? cpf;
 
   final String name;
   final String email;
@@ -64,6 +68,7 @@ class RegisterViewModel extends BaseViewModel {
         name: input.name.trim(),
         email: input.email.trim().toLowerCase(),
         phone: input.phone.trim(),
+        cpf: input.cpf,
         password: input.password,
         role: input.role,
         acceptedTerms: input.acceptedTerms,

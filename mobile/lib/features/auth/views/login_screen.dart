@@ -58,10 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _google() {
     FocusScope.of(context).unfocus();
-    // Primeira vez com esta conta Google (conta nova): mostra os Termos de Serviço.
+    // Primeira vez com esta conta Google (conta nova): mostra os Termos de Serviço e pede o CPF.
     return context.read<LoginViewModel>().google(
           provider: _provider,
-          confirmTerms: () async => mounted && await showTermsSheet(context),
+          confirmTerms: () async => mounted ? await showTermsSheet(context) : null,
         );
   }
 

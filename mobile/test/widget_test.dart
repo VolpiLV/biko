@@ -169,8 +169,9 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Ana Souza');
       await tester.enterText(fields.at(1), 'cliente@biko.com');
-      await tester.enterText(fields.at(3), 'Senha1234');
+      await tester.enterText(fields.at(3), '529.982.247-25');
       await tester.enterText(fields.at(4), 'Senha1234');
+      await tester.enterText(fields.at(5), 'Senha1234');
       await tester.ensureVisible(find.byType(Checkbox));
       await tester.tap(find.byType(Checkbox));
       final submit = find.widgetWithText(FilledButton, 'Criar conta');
@@ -189,8 +190,9 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Ana Souza');
       await tester.enterText(fields.at(1), 'ana@biko.com');
-      await tester.enterText(fields.at(3), 'Senha1234');
+      await tester.enterText(fields.at(3), '529.982.247-25');
       await tester.enterText(fields.at(4), 'Senha1234');
+      await tester.enterText(fields.at(5), 'Senha1234');
       final submit = find.widgetWithText(FilledButton, 'Criar conta');
       await tester.ensureVisible(submit);
       await tester.tap(submit);

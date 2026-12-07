@@ -248,11 +248,12 @@ route('POST', '/api/auth/register', {}, async (ctx) => {
   if (pwErr) errors.password = pwErr;
   // Auto-cadastro só permite cliente ou prestador; admin nunca é criado por aqui.
   const finalRole = role === 'prestador' ? 'prestador' : 'cliente';
-  // Verificação do profissional: CPF válido e maior de 18 anos
-  let cpf = null, birth = null;
+  // CPF obrigatório para toda conta nova (cliente ou prestador)
+  const cpf = String(ctx.body.cpf || '').replace(/\D/g, '');
+  if (!cpfValido(cpf)) errors.cpf = cpf ? 'CPF inválido. Confira os números.' : 'Informe seu CPF.';
+  // Verificação do profissional: além do CPF, maior de 18 anos
+  let birth = null;
   if (finalRole === 'prestador') {
-    cpf = String(ctx.body.cpf || '').replace(/\D/g, '');
-    if (!cpfValido(cpf)) errors.cpf = 'CPF inválido. Confira os números.';
     birth = String(ctx.body.birth_date || '');
     const age = idade(birth);
     if (age === null) errors.birth_date = 'Informe a data de nascimento (DD/MM/AAAA).';
@@ -264,7 +265,7 @@ route('POST', '/api/auth/register', {}, async (ctx) => {
   const mail = email.trim().toLowerCase();
   const id = await tx(async () => {
     if (await emailTaken(mail)) fail(409, 'Este e-mail já está cadastrado.', { email: 'E-mail já cadastrado.' });
-    return T.users.insert({ ...newUser(name.trim(), mail, phone, password, finalRole), terms_accepted_at: nowIso(), ...(cpf ? { cpf, birth_date: birth, online: 1 } : {}) });
+    return T.users.insert({ ...newUser(name.trim(), mail, phone, password, finalRole), terms_accepted_at: nowIso(), cpf, ...(finalRole === 'prestador' ? { birth_date: birth, online: 1 } : {}) });
   });
   const session = await startSession(ctx, id);
   return [201, { user: selfUser(await T.users.get(id)), ...session }];
@@ -319,10 +320,12 @@ route('POST', '/api/auth/google', {}, async (ctx) => {
     }
     // Conta nova: o app mostra os Termos de Serviço e manda de novo com terms: true.
     if (ctx.body.terms !== true) fail(400, TERMS_REQUIRED, { terms: TERMS_REQUIRED });
+    const cpf = String(ctx.body.cpf || '').replace(/\D/g, '');
+    if (!cpfValido(cpf)) { const m = cpf ? 'CPF inválido. Confira os números.' : 'Informe seu CPF para criar a conta.'; fail(400, m, { cpf: m }); }
     let name = String(g.name || '').trim().slice(0, 80);
     if (name.length < 3) name = mail.split('@')[0].slice(0, 80);
     // Senha aleatória: quem quiser entrar também com senha usa o "Esqueceu?".
-    const id = await T.users.insert({ ...newUser(name, mail, null, newToken(), 'cliente'), google_sub: g.sub, terms_accepted_at: nowIso() });
+    const id = await T.users.insert({ ...newUser(name, mail, null, newToken(), 'cliente'), google_sub: g.sub, terms_accepted_at: nowIso(), cpf });
     return { user: await T.users.get(id), criado: true };
   });
   return [criado ? 201 : 200, { user: selfUser(user), novo: criado, ...(await startSession(ctx, user.id)) }];

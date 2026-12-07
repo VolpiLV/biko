@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/biko_colors.dart';
+import '../../../core/utils/cpf_input_formatter.dart';
+import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/biko_ui.dart';
 
 /// Termos de Serviço do Biko. Aparecem só na criação de conta (cadastro de
@@ -145,10 +147,9 @@ class _TermsTextState extends State<TermsText> {
   }
 }
 
-/// Primeira entrada com Google (conta nova): mostra os Termos e só devolve true
-/// se a pessoa marcar a caixinha e tocar em "Aceitar e criar conta".
-Future<bool> showTermsSheet(BuildContext context) async =>
-    await showBikoSheet<bool>(context, (_) => const _TermsSheet()) ?? false;
+/// Primeira entrada com Google (conta nova): mostra os Termos e pede o CPF (obrigatório).
+/// Devolve o CPF se a pessoa marcar a caixinha e tocar em "Aceitar e criar conta"; null se desistir.
+Future<String?> showTermsSheet(BuildContext context) => showBikoSheet<String>(context, (_) => const _TermsSheet());
 
 class _TermsSheet extends StatefulWidget {
   const _TermsSheet();
@@ -159,6 +160,19 @@ class _TermsSheet extends StatefulWidget {
 
 class _TermsSheetState extends State<_TermsSheet> {
   bool _accepted = false;
+  final _formKey = GlobalKey<FormState>();
+  final _cpf = TextEditingController();
+
+  @override
+  void dispose() {
+    _cpf.dispose();
+    super.dispose();
+  }
+
+  void _create() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(context, _cpf.text);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -168,17 +182,28 @@ class _TermsSheetState extends State<_TermsSheet> {
       children: [
         const SheetTitle('Criar sua conta'),
         Text(
-          'É a sua primeira vez no Biko com esta conta Google. Para continuar, leia e aceite os Termos de Serviço.',
+          'É a sua primeira vez no Biko com esta conta Google. Para continuar, informe seu CPF e aceite os Termos de Serviço.',
           style: TextStyle(color: c.muted, height: 1.5),
+        ),
+        const SizedBox(height: 12),
+        Form(
+          key: _formKey,
+          child: TextFormField(
+            controller: _cpf,
+            keyboardType: TextInputType.number,
+            inputFormatters: [CpfInputFormatter()],
+            decoration: const InputDecoration(labelText: 'CPF', hintText: '000.000.000-00', prefixIcon: Icon(Icons.badge_outlined)),
+            validator: Validators.cpf,
+          ),
         ),
         TermsAcceptance(value: _accepted, onChanged: (v) => setState(() => _accepted = v)),
         const SizedBox(height: 16),
         BikoButton(
           label: 'Aceitar e criar conta',
-          onPressed: _accepted ? () => Navigator.pop(context, true) : null,
+          onPressed: _accepted ? _create : null,
         ),
         const SizedBox(height: 8),
-        BikoButton(label: 'Cancelar', style: BikoButtonStyle.light, onPressed: () => Navigator.pop(context, false)),
+        BikoButton(label: 'Cancelar', style: BikoButtonStyle.light, onPressed: () => Navigator.pop(context)),
       ],
     );
   }

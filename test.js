@@ -100,20 +100,28 @@ async function t(name, fn) {
     assert.ok(/Termos de Serviço/.test(r.data.fields.terms));
     assert.strictEqual((await anon('POST', '/api/auth/register', { name: 'Sem Termos', email: 'semtermos@teste.com', password: 'Senha1234', terms: 'sim' })).status, 400, 'só aceita terms: true');
   });
+  await t('cadastro de cliente sem CPF (ou com CPF inválido) -> 400 no campo cpf', async () => {
+    const base = { name: 'Sem Cpf', email: 'semcpf.novo@teste.com', password: 'Senha1234', terms: true };
+    const r = await anon('POST', '/api/auth/register', base);
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(r.data.fields.cpf, 'Informe seu CPF.');
+    assert.strictEqual((await anon('POST', '/api/auth/register', { ...base, cpf: '111.111.111-11' })).data.fields.cpf, 'CPF inválido. Confira os números.');
+  });
   const novo = client();
   await t('cadastro válido -> 201 e já fica logado', async () => {
-    const r = await novo('POST', '/api/auth/register', { name: 'Ana Souza', email: 'Ana@Teste.com', phone: '(47) 98888-7777', password: 'Senha1234', terms: true });
+    const r = await novo('POST', '/api/auth/register', { name: 'Ana Souza', email: 'Ana@Teste.com', phone: '(47) 98888-7777', password: 'Senha1234', cpf: '111.444.777-35', terms: true });
     assert.strictEqual(r.status, 201);
     assert.strictEqual(r.data.user.email, 'ana@teste.com');
-    assert.strictEqual((await novo('GET', '/api/auth/me')).status, 200);
+    const me = (await novo('GET', '/api/auth/me')).data.user;
+    assert.strictEqual(me.cpf, '11144477735', 'CPF do cliente fica salvo');
   });
   await t('cadastro com e-mail repetido -> 409', async () => {
-    const r = await anon('POST', '/api/auth/register', { name: 'Outra Ana', email: 'ana@teste.com', password: 'Senha1234', terms: true });
+    const r = await anon('POST', '/api/auth/register', { name: 'Outra Ana', email: 'ana@teste.com', password: 'Senha1234', cpf: '111.444.777-35', terms: true });
     assert.strictEqual(r.status, 409);
     assert.ok(r.data.fields.email);
   });
   await t('auto-cadastro NUNCA cria admin (role=admin vira cliente)', async () => {
-    const r = await anon('POST', '/api/auth/register', { name: 'Hacker X', email: 'hacker@x.com', password: 'Senha1234', role: 'admin', terms: true });
+    const r = await anon('POST', '/api/auth/register', { name: 'Hacker X', email: 'hacker@x.com', password: 'Senha1234', role: 'admin', cpf: '529.982.247-25', terms: true });
     assert.strictEqual(r.data.user.role, 'cliente');
   });
   await t('cadastro como prestador exige CPF válido, maioridade e termos', async () => {
@@ -258,7 +266,7 @@ async function t(name, fn) {
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   async function newUser(email, name, role = 'cliente', password = 'Senha1234') {
     const c = client();
-    const r = await c('POST', '/api/auth/register', { name, email, phone: '(47) 98888-0000', password, role, terms: true, ...(role === 'prestador' ? { cpf: '52998224725', birth_date: '1990-01-01' } : {}) });
+    const r = await c('POST', '/api/auth/register', { name, email, phone: '(47) 98888-0000', password, role, terms: true, cpf: '52998224725', ...(role === 'prestador' ? { birth_date: '1990-01-01' } : {}) });
     assert.strictEqual(r.status, 201, `cadastro de ${email}: ${r.data.error}`);
     return { c, id: r.data.user.id, email, password };
   }
@@ -293,14 +301,19 @@ async function t(name, fn) {
     assert.strictEqual(r.data.user.active, true);
     assert.strictEqual((await perfil.c('GET', '/api/users')).status, 403);
   });
-  await t('perfil: cliente cadastra o CPF uma vez, vê o próprio e ele não vaza para outros', async () => {
+  await t('perfil: conta antiga sem CPF cadastra o CPF uma vez, vê o próprio e ele não vaza para outros', async () => {
+    // Conta criada pelo admin (ou antes do CPF obrigatório) ainda não tem CPF
+    assert.strictEqual((await admin('POST', '/api/users', { name: 'Conta Antiga', email: 'antiga@teste.com', password: 'Senha1234', role: 'cliente' })).status, 201);
+    const antiga = client();
+    await antiga('POST', '/api/auth/login', { email: 'antiga@teste.com', password: 'Senha1234' });
+    const perfil = { c: antiga };
     assert.strictEqual((await perfil.c('GET', '/api/auth/me')).data.user.cpf, null);
     assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '123.456.789-00' })).data.fields.cpf, 'CPF inválido. Confira os números.');
     const ok = await perfil.c('PATCH', '/api/me', { cpf: '111.444.777-35' });
     assert.strictEqual(ok.data.user.cpf, '11144477735');
     assert.strictEqual((await perfil.c('GET', '/api/auth/me')).data.user.cpf, '11144477735');
     assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '529.982.247-25' })).data.fields.cpf, 'O CPF já cadastrado não pode ser alterado.');
-    assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '111.444.777-35', name: 'Paula Souza' })).status, 200, 'reenviar o mesmo CPF não é erro');
+    assert.strictEqual((await perfil.c('PATCH', '/api/me', { cpf: '111.444.777-35', name: 'Conta Antiga' })).status, 200, 'reenviar o mesmo CPF não é erro');
     const lista = (await admin('GET', '/api/users')).data;
     const itens = Array.isArray(lista) ? lista : lista.items || lista.users || [];
     assert.ok(itens.length && itens.every((u) => u.cpf === undefined), 'a lista do admin não mostra CPF');
@@ -875,7 +888,7 @@ async function t(name, fn) {
   await t('bearer: cadastro mobile já devolve token utilizável', async () => {
     const r = await fetch(base + '/api/auth/register', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
-      body: JSON.stringify({ name: 'Mobile Teste', email: 'mobile@x.com', password: 'Senha1234', terms: true }),
+      body: JSON.stringify({ name: 'Mobile Teste', email: 'mobile@x.com', password: 'Senha1234', cpf: '52998224725', terms: true }),
     });
     const data = await r.json();
     assert.strictEqual(r.status, 201);
@@ -1475,13 +1488,20 @@ async function t(name, fn) {
     assert.ok(/Termos de Serviço/.test(r.data.fields.terms));
     assert.ok(!r.data.token, 'não entra nem cria conta');
   });
+  await t('Google: conta nova exige CPF válido junto com o aceite dos Termos', async () => {
+    const sem = await mobile({ id_token: 'tok-nova-pessoa-000000000', terms: true });
+    assert.strictEqual(sem.status, 400);
+    assert.ok(sem.data.fields.cpf && !sem.data.token, 'não cria conta sem CPF');
+    assert.strictEqual((await mobile({ id_token: 'tok-nova-pessoa-000000000', terms: true, cpf: '123.456.789-00' })).data.fields.cpf, 'CPF inválido. Confira os números.');
+  });
   await t('Google: e-mail novo cria conta de cliente e já entra (token no app)', async () => {
-    const r = await mobile({ id_token: 'tok-nova-pessoa-000000000', terms: true });
+    const r = await mobile({ id_token: 'tok-nova-pessoa-000000000', terms: true, cpf: '529.982.247-25' });
     assert.strictEqual(r.status, 201, r.data.error);
     assert.strictEqual(r.data.novo, true);
     assert.strictEqual(r.data.user.role, 'cliente');
     assert.strictEqual(r.data.user.email, 'nova.pessoa@gmail.com');
     assert.strictEqual(r.data.user.name, 'Nova Pessoa');
+    assert.strictEqual(r.data.user.cpf, '52998224725');
     assert.ok(r.data.token && !('google_sub' in r.data.user) && !('password_hash' in r.data.user));
     const me = await fetch(base + '/api/auth/me', { headers: { Authorization: 'Bearer ' + r.data.token, 'X-Client': 'mobile' } });
     assert.strictEqual(me.status, 200);

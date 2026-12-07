@@ -49,6 +49,7 @@ class AuthService {
     required UserRole role,
     required bool acceptedTerms,
     String? phone,
+    String? cpf,
     ProfessionalCheck? professional,
   }) =>
       _api.post(
@@ -61,6 +62,7 @@ class AuthService {
           'role': role.apiValue,
           'terms': acceptedTerms,
           if (phone != null && phone.isNotEmpty) 'phone': phone,
+          if (cpf != null && cpf.isNotEmpty) 'cpf': cpf.replaceAll(RegExp(r'\D'), ''),
           ...?professional?.toJson(),
         },
       );
@@ -70,11 +72,11 @@ class AuthService {
 
   /// Entra (ou cria a conta de cliente) com o ID token do Google.
   /// [provider]: veio da Área do Prestador (aí o servidor não cria conta nova sem o CPF).
-  /// [acceptedTerms]: a pessoa aceitou os Termos de Serviço (exigido só quando a conta é nova).
-  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false, bool acceptedTerms = false}) => _api.post(
+  /// [acceptedTerms] e [cpf]: Termos aceitos e CPF informado (exigidos só quando a conta é nova).
+  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false, bool acceptedTerms = false, String? cpf}) => _api.post(
         '/api/auth/google',
         AuthResult.fromJson,
-        body: {'id_token': idToken, if (provider) 'role': UserRole.prestador.apiValue, if (acceptedTerms) 'terms': true},
+        body: {'id_token': idToken, if (provider) 'role': UserRole.prestador.apiValue, if (acceptedTerms) 'terms': true, if (cpf != null && cpf.isNotEmpty) 'cpf': cpf.replaceAll(RegExp(r'\D'), '')},
       );
 
   Future<UserModel> me() => _api.get(

@@ -36,9 +36,9 @@ class LoginViewModel extends BaseViewModel {
   }
 
   /// Botão Google. [provider]: está na Área do Prestador.
-  /// Conta nova: chama [confirmTerms] (a tela mostra os Termos de Serviço); só cria a
-  /// conta se ele devolver true. Sem [confirmTerms], mostra o aviso do servidor.
-  Future<void> google({bool provider = false, Future<bool> Function()? confirmTerms}) async {
+  /// Conta nova: chama [confirmTerms] (a tela mostra os Termos de Serviço e pede o CPF); só cria a
+  /// conta se ele devolver o CPF (null = desistiu). Sem [confirmTerms], mostra o aviso do servidor.
+  Future<void> google({bool provider = false, Future<String?> Function()? confirmTerms}) async {
     if (_loading) return;
     _loading = true;
     _errorMessage = null;
@@ -54,13 +54,14 @@ class LoginViewModel extends BaseViewModel {
     }
   }
 
-  Future<UserModel?> _loginWithGoogle({required bool provider, Future<bool> Function()? confirmTerms}) async {
+  Future<UserModel?> _loginWithGoogle({required bool provider, Future<String?> Function()? confirmTerms}) async {
     try {
       return await _repository.loginWithGoogle(provider: provider);
     } on AppException catch (e) {
       if (confirmTerms == null || !AuthRepository.needsTerms(e)) rethrow;
-      if (!await confirmTerms()) return null; // não aceitou: fica no login, sem criar conta
-      return _repository.loginWithGoogle(provider: provider, acceptedTerms: true);
+      final cpf = await confirmTerms();
+      if (cpf == null) return null; // não aceitou: fica no login, sem criar conta
+      return _repository.loginWithGoogle(provider: provider, acceptedTerms: true, cpf: cpf);
     }
   }
 }

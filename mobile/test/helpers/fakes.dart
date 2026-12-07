@@ -74,6 +74,8 @@ class FakeAuthService implements AuthService {
   bool googleNeedsTerms = false;
   ProfessionalCheck? lastProfessional;
   bool? lastRegisterTerms;
+  String? lastRegisterCpf;
+  String? lastGoogleCpf;
 
   @override
   Future<AuthResult> login({
@@ -94,9 +96,11 @@ class FakeAuthService implements AuthService {
     required UserRole role,
     required bool acceptedTerms,
     String? phone,
+    String? cpf,
     ProfessionalCheck? professional,
   }) async {
     lastProfessional = professional;
+    lastRegisterCpf = cpf;
     lastRegisterTerms = acceptedTerms;
     final error = registerError;
     if (error != null) throw error;
@@ -121,7 +125,8 @@ class FakeAuthService implements AuthService {
   Future<GoogleConfig> googleConfig() async => googleConfigResult;
 
   @override
-  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false, bool acceptedTerms = false}) async {
+  Future<AuthResult> loginWithGoogle({required String idToken, bool provider = false, bool acceptedTerms = false, String? cpf}) async {
+    lastGoogleCpf = cpf;
     googleCalls++;
     lastGoogleToken = idToken;
     lastGoogleProvider = provider;

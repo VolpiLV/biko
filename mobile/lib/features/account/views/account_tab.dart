@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/biko_colors.dart';
+import '../../../core/utils/cpf_input_formatter.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/phone_input_formatter.dart';
 import '../../../core/utils/validators.dart';
@@ -76,7 +76,12 @@ class ProfileIdentityCard extends StatelessWidget {
           Divider(color: c.line, height: 1),
           _IdentityLine(icon: Icons.phone_outlined, label: 'Telefone', value: phone.isEmpty ? null : phone),
           Divider(color: c.line, height: 1),
-          _IdentityLine(icon: Icons.badge_outlined, label: 'CPF', value: cpf.isEmpty ? null : Fmt.cpf(cpf)),
+          _IdentityLine(
+            icon: Icons.badge_outlined,
+            // Prestador pode ser empresa: o rótulo já prevê o CNPJ (por enquanto só o CPF é cadastrado).
+            label: user.role == UserRole.prestador ? 'CPF/CNPJ' : 'CPF',
+            value: cpf.isEmpty ? null : Fmt.cpf(cpf),
+          ),
         ],
       ),
     );
@@ -452,14 +457,14 @@ class _ProfileFormState extends State<_ProfileForm> {
           ),
           AppTextField(
             controller: _cpf,
-            label: _cpfLocked ? 'CPF' : 'CPF (opcional)',
+            label: widget.user.role == UserRole.prestador ? 'CPF/CNPJ' : 'CPF',
             helperText: _cpfLocked ? 'O CPF cadastrado não pode ser alterado.' : 'Depois de salvo, o CPF não pode ser alterado.',
             prefixIcon: Icons.badge_outlined,
             keyboardType: TextInputType.number,
-            inputFormatters: [_CpfFormatter()],
+            inputFormatters: [CpfInputFormatter()],
             enabled: enabled && !_cpfLocked,
             onChanged: (_) => vm.clearFieldError('cpf'),
-            validator: (v) => server('cpf', _cpfLocked || (v ?? '').trim().isEmpty ? null : Validators.cpf(v)),
+            validator: (v) => server('cpf', _cpfLocked ? null : Validators.cpf(v)),
           ),
           if (changingEmail)
             AppTextField(
@@ -478,15 +483,6 @@ class _ProfileFormState extends State<_ProfileForm> {
         ],
       ),
     );
-  }
-}
-
-/// Máscara 000.000.000-00 a cada tecla.
-class _CpfFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final text = Fmt.cpf(newValue.text);
-    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }
 

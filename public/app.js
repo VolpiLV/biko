@@ -276,6 +276,8 @@ function viewRegister() {
       <div class="field">${ic('mail')}<input id="email" name="email" type="email" autocomplete="username" placeholder="exemplo@email.com"></div><div class="field-error" data-err="email"></div>
       <label class="lbl" for="phone">Telefone</label>
       <div class="field">${ic('phone')}<input id="phone" name="phone" type="tel" placeholder="(47) 99999-9999"></div><div class="field-error" data-err="phone"></div>
+      <label class="lbl" for="cpf">CPF</label>
+      <div class="field">${ic('idcard')}<input id="cpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00"></div><div class="field-error" data-err="cpf"></div>
       <label class="lbl" for="password">Senha</label>
       <div class="field">${ic('lock')}<input id="password" name="password" type="password" autocomplete="new-password" placeholder="Mín. 8 caracteres, letras e números"></div><div class="field-error" data-err="password"></div>
       <label class="lbl" for="confirm">Confirmar senha</label>
@@ -289,12 +291,14 @@ function viewRegister() {
   const toLogin = () => { state.view = 'login'; render(); };
   document.getElementById('goLogin').onclick = toLogin;
   document.getElementById('back').onclick = toLogin;
+  f.cpf.oninput = () => (f.cpf.value = maskCpf(f.cpf.value));
   f.onsubmit = async (e) => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f));
     const fields = {};
     if (v.name.trim().length < 3) fields.name = 'Informe o nome completo (mín. 3 caracteres).';
     if (!EMAIL_RE.test(v.email.trim())) fields.email = 'Informe um e-mail válido.';
+    if (!cpfOk(v.cpf)) fields.cpf = v.cpf.trim() ? 'CPF inválido. Confira os números.' : 'Informe seu CPF.';
     const pe = pwError(v.password); if (pe) fields.password = pe;
     if (v.password !== v.confirm) fields.confirm = 'As senhas não conferem.';
     if (!f.terms.checked) fields.terms = TERMS_REQUIRED;
@@ -302,7 +306,7 @@ function viewRegister() {
     if (Object.keys(fields).length) return;
     const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
     try {
-      const { user } = await api('POST', '/api/auth/register', { name: v.name, email: v.email, phone: v.phone, password: v.password, role: 'cliente', terms: true });
+      const { user } = await api('POST', '/api/auth/register', { name: v.name, email: v.email, phone: v.phone, password: v.password, role: 'cliente', cpf: v.cpf, terms: true });
       toast('Conta criada com sucesso!');
       enterApp(user);
     } catch (err) { showFieldErrors(f, err.fields); formAlert(f, err.message); btn.disabled = false; }
